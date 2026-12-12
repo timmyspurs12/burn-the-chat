@@ -4,6 +4,7 @@ import { useGrid } from "@/lib/store";
 import { STATUS } from "@/lib/derive";
 import { MODEL_OPTIONS } from "@/lib/models";
 import { Icon, GridMark } from "../ui";
+import { ONBOARDING_HELP_EVENT } from "./onboarding";
 import type { WorkspaceKind } from "@/lib/types";
 
 type Tab = { id: string; label: string; icon: string; kind: WorkspaceKind | null; needsCase: boolean };
@@ -54,6 +55,7 @@ export function TopBar({
             <button
               key={t.id}
               className="gp-navtab"
+              data-tour={t.id}
               aria-current={current === t.id ? "page" : undefined}
               disabled={disabled}
               title={disabled ? "Open a case first" : undefined}
@@ -68,7 +70,7 @@ export function TopBar({
 
       <div className="gp-top__right">
         {cases.length > 0 && (
-          <label className="gp-casechip" data-tone={active ? STATUS[active.status].tone : undefined}>
+          <label className="gp-casechip" data-tone={active ? STATUS[active.status].tone : undefined} data-tour="active-case">
             <span className="gp-casechip__k">Active case</span>
             <select
               value={active?.ref ?? ""}
@@ -104,7 +106,19 @@ export function TopBar({
           </select>
         </label>
         <button
+          type="button"
+          className="gp-topbtn"
+          aria-label="Help — How GridProof works"
+          title="Help — How GridProof works"
+          onClick={() => window.dispatchEvent(new CustomEvent(ONBOARDING_HELP_EVENT))}
+        >
+          <Icon name="help" size={17} />
+          <span className="gp-topbtn__t">Help</span>
+        </button>
+        <button
+          type="button"
           className="gp-btn gp-btn--lime gp-btn--sm gp-newbtn"
+          data-tour="new-complaint"
           aria-current={current === "intake" ? "page" : undefined}
           onClick={() => api.setIntent({ kind: "intake", utterance: "I want to report a new electricity problem.", reason: "Started a new complaint from the New Complaint button → incident-intake workspace." })}
         >

@@ -11,6 +11,7 @@ import { TopBar } from "./top-bar";
 import { CaseDesk } from "./case-desk";
 import { WorkspaceStage } from "./workspace-stage";
 import { Composer } from "./composer";
+import { OnboardingOverlay, useOnboarding } from "./onboarding";
 import { GridMark, Icon } from "../ui";
 import type { Intent } from "@/lib/types";
 
@@ -41,6 +42,7 @@ function fallbackCompose(intent: Intent, active: ReturnType<typeof useGrid>["act
 
 function ShellInner({ model, onModelChange }: { model: string; onModelChange: (m: string) => void }) {
   const { ready, intent, api, active } = useGrid();
+  const onboarding = useOnboarding(ready);
   const [sheet, setSheet] = useState(false);
 
   const processMessage = useThread((s) => s.processMessage);
@@ -86,7 +88,8 @@ function ShellInner({ model, onModelChange }: { model: string; onModelChange: (m
   const modelLabel = MODEL_OPTIONS.find((m) => m.id === model)?.name ?? model;
 
   return (
-    <div className="gp-app">
+    <>
+      <div className="gp-app" aria-hidden={onboarding.phase !== "idle" ? "true" : undefined}>
       <a className="gp-skip" href="#gp-main">
         Skip to workspace
       </a>
@@ -108,11 +111,12 @@ function ShellInner({ model, onModelChange }: { model: string; onModelChange: (m
       )}
 
       <nav className="gp-tabbar" aria-label="Primary mobile">
-        <button aria-current={current === "desk" ? "page" : undefined} onClick={() => api.setIntent(null)}>
+        <button data-tour="mobile-desk" aria-current={current === "desk" ? "page" : undefined} onClick={() => api.setIntent(null)}>
           <Icon name="desk" size={20} />
           Desk
         </button>
         <button
+          data-tour="mobile-case"
           aria-current={current === "case" ? "page" : undefined}
           disabled={!active}
           onClick={() =>
@@ -127,6 +131,7 @@ function ShellInner({ model, onModelChange }: { model: string; onModelChange: (m
           Case
         </button>
         <button
+          data-tour="mobile-describe"
           className="gp-tabbar__ask"
           aria-expanded={sheet}
           onClick={() =>
@@ -141,6 +146,7 @@ function ShellInner({ model, onModelChange }: { model: string; onModelChange: (m
           Describe
         </button>
         <button
+          data-tour="mobile-evidence"
           aria-current={current === "evidence" ? "page" : undefined}
           disabled={!active}
           onClick={() =>
@@ -151,6 +157,7 @@ function ShellInner({ model, onModelChange }: { model: string; onModelChange: (m
           Evidence
         </button>
         <button
+          data-tour="mobile-document"
           aria-current={current === "document" ? "page" : undefined}
           disabled={!active}
           onClick={() =>
@@ -161,7 +168,9 @@ function ShellInner({ model, onModelChange }: { model: string; onModelChange: (m
           Document
         </button>
       </nav>
-    </div>
+      </div>
+      <OnboardingOverlay ob={onboarding} />
+    </>
   );
 }
 
