@@ -56,9 +56,10 @@ export function TopBar({
               key={t.id}
               className="gp-navtab"
               data-tour={t.id}
+              aria-label={t.label}
+              title={disabled ? "Open a case first" : t.label}
               aria-current={current === t.id ? "page" : undefined}
               disabled={disabled}
-              title={disabled ? "Open a case first" : undefined}
               onClick={() => open(t)}
             >
               <Icon name={t.icon} size={16} />
@@ -69,61 +70,66 @@ export function TopBar({
       </nav>
 
       <div className="gp-top__right">
-        {cases.length > 0 && (
-          <label className="gp-casechip" data-tone={active ? STATUS[active.status].tone : undefined} data-tour="active-case">
-            <span className="gp-casechip__k">Active case</span>
-            <select
-              value={active?.ref ?? ""}
-              onChange={(e) => {
-                const ref = e.target.value || null;
-                if (ref) {
-                  api.setActive(ref);
-                  api.setIntent({ kind: "case", utterance: `Open ${ref}`, reason: `Switched the active case to ${ref} → case workspace.` });
-                } else {
-                  api.setActive(null);
-                }
-              }}
-              aria-label="Active case"
-            >
-              {cases.map((c) => (
-                <option key={c.ref} value={c.ref}>
-                  {c.ref}
-                  {c.sample ? " · sample" : ""}
+        <div className="gp-top__selectors">
+          {cases.length > 0 && (
+            <label className="gp-casechip" data-tone={active ? STATUS[active.status].tone : undefined} data-tour="active-case">
+              <span className="gp-casechip__k">Active case</span>
+              <select
+                value={active?.ref ?? ""}
+                onChange={(e) => {
+                  const ref = e.target.value || null;
+                  if (ref) {
+                    api.setActive(ref);
+                    api.setIntent({ kind: "case", utterance: `Open ${ref}`, reason: `Switched the active case to ${ref} → case workspace.` });
+                  } else {
+                    api.setActive(null);
+                  }
+                }}
+                aria-label="Active case"
+              >
+                {cases.map((c) => (
+                  <option key={c.ref} value={c.ref}>
+                    {c.ref}
+                    {c.sample ? " · sample" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="gp-modelchip" title="Model used for generation">
+            <span className="gp-sr">Model</span>
+            <select value={model} onChange={(e) => onModelChange(e.target.value)} aria-label="Model used for generation">
+              {MODEL_OPTIONS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                  {m.group === "Included" ? " — included" : ""}
                 </option>
               ))}
             </select>
           </label>
-        )}
-        <label className="gp-modelchip" title="Model used for generation">
-          <span className="gp-sr">Model</span>
-          <select value={model} onChange={(e) => onModelChange(e.target.value)} aria-label="Model used for generation">
-            {MODEL_OPTIONS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-                {m.group === "Included" ? " — included" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          className="gp-topbtn"
-          aria-label="Help — How GridProof works"
-          title="Help — How GridProof works"
-          onClick={() => window.dispatchEvent(new CustomEvent(ONBOARDING_HELP_EVENT))}
-        >
-          <Icon name="help" size={17} />
-          <span className="gp-topbtn__t">Help</span>
-        </button>
-        <button
-          type="button"
-          className="gp-btn gp-btn--lime gp-btn--sm gp-newbtn"
-          data-tour="new-complaint"
-          aria-current={current === "intake" ? "page" : undefined}
-          onClick={() => api.setIntent({ kind: "intake", utterance: "I want to report a new electricity problem.", reason: "Started a new complaint from the New Complaint button → incident-intake workspace." })}
-        >
-          <Icon name="plus" size={16} /> <span>New complaint</span>
-        </button>
+        </div>
+        <div className="gp-top__actions">
+          <button
+            type="button"
+            className="gp-topbtn"
+            aria-label="Help — How GridProof works"
+            title="Help — How GridProof works"
+            onClick={() => window.dispatchEvent(new CustomEvent(ONBOARDING_HELP_EVENT))}
+          >
+            <Icon name="help" size={17} />
+            <span className="gp-topbtn__t">Help</span>
+          </button>
+          <button
+            type="button"
+            className="gp-btn gp-btn--lime gp-btn--sm gp-newbtn"
+            data-tour="new-complaint"
+            aria-label="New complaint"
+            aria-current={current === "intake" ? "page" : undefined}
+            onClick={() => api.setIntent({ kind: "intake", utterance: "I want to report a new electricity problem.", reason: "Started a new complaint from the New Complaint button → incident-intake workspace." })}
+          >
+            <Icon name="plus" size={16} /> <span>New complaint</span>
+          </button>
+        </div>
       </div>
     </header>
   );

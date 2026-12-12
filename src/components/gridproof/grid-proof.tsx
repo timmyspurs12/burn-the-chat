@@ -8,11 +8,12 @@ import { ChatProvider, useThread, fetchLLM, vercelAIAdapter, vercelAIMessageForm
 import { compose } from "@/lib/fallback";
 import type { FallbackMeta } from "./workspace-stage";
 import { TopBar } from "./top-bar";
+import { MobileTabBar } from "./mobile-tab-bar";
 import { CaseDesk } from "./case-desk";
 import { WorkspaceStage } from "./workspace-stage";
 import { Composer } from "./composer";
 import { OnboardingOverlay, useOnboarding } from "./onboarding";
-import { GridMark, Icon } from "../ui";
+import { GridMark } from "../ui";
 import type { Intent } from "@/lib/types";
 
 function useGridChat() {
@@ -41,7 +42,7 @@ function fallbackCompose(intent: Intent, active: ReturnType<typeof useGrid>["act
 }
 
 function ShellInner({ model, onModelChange }: { model: string; onModelChange: (m: string) => void }) {
-  const { ready, intent, api, active } = useGrid();
+  const { ready, intent, active } = useGrid();
   const onboarding = useOnboarding(ready);
   const [sheet, setSheet] = useState(false);
 
@@ -75,16 +76,6 @@ function ShellInner({ model, onModelChange }: { model: string; onModelChange: (m
     );
   }
 
-  const current = !intent
-    ? "desk"
-    : intent.kind === "evidence"
-      ? "evidence"
-      : intent.kind === "document"
-        ? "document"
-        : intent.kind === "intake"
-          ? "intake"
-          : "case";
-
   const modelLabel = MODEL_OPTIONS.find((m) => m.id === model)?.name ?? model;
 
   return (
@@ -110,64 +101,14 @@ function ShellInner({ model, onModelChange }: { model: string; onModelChange: (m
         </div>
       )}
 
-      <nav className="gp-tabbar" aria-label="Primary mobile">
-        <button data-tour="mobile-desk" aria-current={current === "desk" ? "page" : undefined} onClick={() => api.setIntent(null)}>
-          <Icon name="desk" size={20} />
-          Desk
-        </button>
-        <button
-          data-tour="mobile-case"
-          aria-current={current === "case" ? "page" : undefined}
-          disabled={!active}
-          onClick={() =>
-            api.setIntent({
-              kind: "case",
-              utterance: active ? `Open ${active.ref}` : "Case file",
-              reason: "Opened from the mobile tab → case workspace.",
-            })
-          }
-        >
-          <Icon name="folder" size={20} />
-          Case
-        </button>
-        <button
-          data-tour="mobile-describe"
-          className="gp-tabbar__ask"
-          aria-expanded={sheet}
-          onClick={() =>
-            intent
-              ? setSheet((s) => !s)
-              : (document.getElementById("composer-hero")?.focus(), window.scrollTo({ top: 0, behavior: "smooth" }))
-          }
-        >
-          <span>
-            <Icon name={sheet ? "x" : "plus"} size={22} />
-          </span>
-          Describe
-        </button>
-        <button
-          data-tour="mobile-evidence"
-          aria-current={current === "evidence" ? "page" : undefined}
-          disabled={!active}
-          onClick={() =>
-            api.setIntent({ kind: "evidence", utterance: "Show me my evidence vault.", reason: "Opened from the mobile tab → evidence review." })
-          }
-        >
-          <Icon name="vault" size={20} />
-          Evidence
-        </button>
-        <button
-          data-tour="mobile-document"
-          aria-current={current === "document" ? "page" : undefined}
-          disabled={!active}
-          onClick={() =>
-            api.setIntent({ kind: "document", utterance: "Help me prepare a formal complaint.", reason: "Opened from the mobile tab → document studio." })
-          }
-        >
-          <Icon name="doc" size={20} />
-          Document
-        </button>
-      </nav>
+      <MobileTabBar
+        sheet={sheet}
+        onDescribeToggle={() =>
+          intent
+            ? setSheet((s) => !s)
+            : (document.getElementById("composer-hero")?.focus(), window.scrollTo({ top: 0, behavior: "smooth" }))
+        }
+      />
       </div>
       <OnboardingOverlay ob={onboarding} />
     </>

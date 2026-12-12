@@ -39,6 +39,10 @@ const TESTS = {
     ext: "tsx",
     extras: componentExtras,
   },
+  mobile: {
+    ext: "tsx",
+    extras: componentExtras,
+  },
 };
 const names = Object.keys(TESTS);
 const requestedTests = (requested ? requested.split(",") : names).filter((t) => names.includes(t));
