@@ -7,17 +7,23 @@
 // dependencies, no changes to existing case/intake/document/evidence flows.
 // The overlay renders only after the app has hydrated, and the app root is
 // aria-hidden while the overlay is open so the two never fight for focus.
+//
+// Phase 2 changes: the tour no longer highlights target rectangles. The
+// workspace under the guide panel navigates through the REAL intent flow
+// (Case Desk → intake → case file → evidence → document) so the tour shows the
+// actual workspaces, not frames on top of them. Workspace state is never
+// persisted for the tour, and nothing is created, deleted or overwritten.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useGrid } from "@/lib/store";
 import { Icon } from "../ui";
 import {
   readOnboardingState,
   writeOnboardingState,
   TOUR_STEPS,
-  resolveStepTargets,
-  isMobileViewport,
-  type TourStep,
 } from "@/lib/onboarding";
+import type { IntakeDraft, WorkspaceKind } from "@/lib/types";
+import { tourSampleCase } from "@/lib/tour-sample";
 
 export const ONBOARDING_HELP_EVENT = "gridproof:open-guide";
 
@@ -26,7 +32,6 @@ export type OnboardingPhase = "idle" | "welcome" | "tour";
 export interface OnboardingApi {
   phase: OnboardingPhase;
   stepIndex: number;
-  isMobile: boolean;
   startTour: () => void;
   dismissWelcome: () => void;
   next: () => void;
@@ -40,22 +45,15 @@ export interface OnboardingApi {
  * --------------------------------------------------------------------------- */
 
 export function useOnboarding(ready: boolean): OnboardingApi {
+  const { api, active, cases, draft } = useGrid();
   const [phase, setPhase] = useState<OnboardingPhase>("idle");
   const [stepIndex, setStepIndex] = useState(0);
-
-  // Hydration-safe viewport read — no state pokes, no SSR markup change.
-  const isMobile = useSyncExternalStore(
-    (cb) => {
-      window.addEventListener("resize", cb);
-      window.addEventListener("orientationchange", cb);
-      return () => {
-        window.removeEventListener("resize", cb);
-        window.removeEventListener("orientationchange", cb);
-      };
-    },
-    () => isMobileViewport(window.innerWidth),
-    () => false,
-  );
+  // Draft snapshot taken when the tour starts, restored on exit — the intake
+  // step seeds a draft from the tour's own utterance, and the user's
+  // in-progress draft must not be left clobbered.
+  const savedDraft = useRef<IntakeDraft | null>(null);
+  // For each tour session, prepare the in-memory case overlay exactly once.
+  const tourOverlayPrepared = useRef(false);
 
   // Hydration-safe auto-open: only after the app is ready, and only once per
   // browser — dismissing or completing the guide is remembered locally.
@@ -78,11 +76,71 @@ export function useOnboarding(ready: boolean): OnboardingApi {
     return () => window.removeEventListener(ONBOARDING_HELP_EVENT, onHelp);
   }, []);
 
+  // The tour navigates the REAL store: each step opens the matching workspace.
+  // An active case drives steps 3-5; otherwise an in-memory case stands in.
+  useEffect(() => {
+    if (phase !== "tour") return;
+    const step = TOUR_STEPS[stepIndex];
+
+    if (!tourOverlayPrepared.current && !active) {
+      tourOverlayPrepared.current = true;
+      // No real active case — use an existing real case, or a temporary,
+      // clearly-labelled sample. Never persisted; removed on tour exit.
+      api.setTourCase(cases.length > 0 ? cases[0] : tourSampleCase());
+    }
+
+    if (step.workspace === "desk") {
+      api.setIntent(null); // back to the Case Desk
+      return;
+    }
+    api.setIntent({
+      kind: step.workspace as WorkspaceKind,
+      utterance: step.intent?.utterance ?? "Continue the tour",
+      reason: step.intent?.reason ?? "Showing the documented workspace for this step.",
+    });
+  }, [phase, stepIndex, active, cases, api]);
+
+  // Exit cleanup: leave the Case Desk, drop the in-memory tour case and
+  // restore the user's draft — nothing but "tour ended" is left behind.
+  const prevPhase = useRef<OnboardingPhase>(phase);
+  useEffect(() => {
+    if (prevPhase.current === "tour" && phase !== "tour") {
+      api.setIntent(null);
+      api.setTourCase(null);
+      if (savedDraft.current) {
+        api.resetDraft(savedDraft.current);
+        savedDraft.current = null;
+      }
+      tourOverlayPrepared.current = false;
+    }
+    prevPhase.current = phase;
+  }, [phase, api]);
+
+  // Bring the workspace into view after each navigation — the sticky header
+  // is accounted for via scroll-margin-top in the CSS (never manually).
+  useEffect(() => {
+    if (phase !== "tour") return;
+    const step = TOUR_STEPS[stepIndex];
+    const t = window.setTimeout(() => {
+      const el = document.querySelector(
+        step.workspace === "desk"
+          ? '[data-tour-workspace="desk"]'
+          : '[data-tour-workspace="workspace"]',
+      );
+      if (!el || typeof el.scrollIntoView !== "function") return;
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+      el.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [phase, stepIndex]);
+
   const startTour = useCallback(() => {
     writeOnboardingState({ welcomeSeen: true });
+    savedDraft.current = draft; // session-only snapshot, restored on exit
+    tourOverlayPrepared.current = false;
     setStepIndex(0);
     setPhase("tour");
-  }, []);
+  }, [draft]);
 
   const dismissWelcome = useCallback(() => {
     writeOnboardingState({ welcomeSeen: true });
@@ -99,11 +157,11 @@ export function useOnboarding(ready: boolean): OnboardingApi {
     setPhase("idle");
   }, []);
 
-  return { phase, stepIndex, isMobile, startTour, dismissWelcome, next, back, skipTour, finishTour };
+  return { phase, stepIndex, startTour, dismissWelcome, next, back, skipTour, finishTour };
 }
 
 /* ---------------------------------------------------------------------------
- * Focus trap (welcome modal + tour)
+ * Focus trap (welcome modal + tour panel)
  * --------------------------------------------------------------------------- */
 
 function useFocusTrap(
@@ -234,149 +292,22 @@ export function WelcomeModal({ onStart, onDismiss }: { onStart: () => void; onDi
 }
 
 /* ---------------------------------------------------------------------------
- * Tour overlay
+ * Tour panel (fixed, never re-follows the workspace)
  * --------------------------------------------------------------------------- */
-
-export interface TourRect { top: number; left: number; width: number; height: number; bottom: number; right: number; }
-
-function readRect(el: Element): TourRect {
-  const r = el.getBoundingClientRect();
-  return { top: r.top, left: r.left, width: r.width, height: r.height, bottom: r.bottom, right: r.right };
-}
-
-function isDisabledElement(el: Element): boolean {
-  const html = el as HTMLElement;
-  return (
-    html.hasAttribute("disabled") ||
-    html.getAttribute("aria-disabled") === "true" ||
-    (html as HTMLButtonElement).disabled === true
-  );
-}
-
-export interface TargetRead {
-  key: string;
-  el: Element | null;
-  shown: boolean;
-  disabledReason: string | null;
-}
-
-export interface TourMeasure {
-  rects: TourRect[];
-  anchor: string | null;
-  present: string[];
-  missing: TargetRead[];
-}
-
-export function readTourTargets(
-  step: TourStep,
-  isMobile: boolean,
-  isVisible: (el: Element) => boolean,
-): TourMeasure {
-  const keys = resolveStepTargets(step, isMobile);
-  const results: TargetRead[] = [];
-  for (const key of keys) {
-    const el = document.querySelector(`[data-tour="${key}"]`);
-    if (!el) {
-      results.push({ key, el: null, shown: false, disabledReason: "not present in this view" });
-      continue;
-    }
-    if (isDisabledElement(el)) {
-      results.push({ key, el, shown: false, disabledReason: "unavailable — no active case" });
-      continue;
-    }
-    if (!isVisible(el)) {
-      results.push({ key, el, shown: false, disabledReason: "not visible in this layout" });
-      continue;
-    }
-    results.push({ key, el, shown: true, disabledReason: null });
-  }
-  const shown = results.filter((r) => r.shown);
-  const missing = results.filter((r) => !r.shown);
-  return {
-    rects: shown.map((r) => readRect(r.el as Element)),
-    anchor: shown.length > 0 ? shown[0].key : null,
-    present: shown.map((r) => r.key),
-    missing: missing.map((r) => ({ key: r.key, el: r.el, shown: false, disabledReason: r.disabledReason })),
-  };
-}
 
 export interface TourOverlayProps {
   stepIndex: number;
-  isMobile: boolean;
-  isVisible?: (el: Element) => boolean;
   onBack: () => void;
   onNext: () => void;
   onSkip: () => void;
   onFinish: () => void;
 }
 
-export function TourOverlay({ stepIndex, isMobile, isVisible, onBack, onNext, onSkip, onFinish }: TourOverlayProps) {
+export function TourOverlay({ stepIndex, onBack, onNext, onSkip, onFinish }: TourOverlayProps) {
+  const { active, cases } = useGrid();
   const step = TOUR_STEPS[stepIndex];
   const last = stepIndex === TOUR_STEPS.length - 1;
   const cardRef = useRef<HTMLDivElement>(null);
-  const [measure, setMeasure] = useState<TourMeasure | null>(null);
-  const [cardSize, setCardSize] = useState<{ width: number; height: number } | null>(null);
-  const viewport = typeof window !== "undefined"
-    ? { w: window.innerWidth, h: window.innerHeight }
-    : { w: 1024, h: 768 };
-  const reducedMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-
-  // Re-measure on step change / resize / scroll (throttled via rAF).
-  useLayoutEffect(() => {
-    if (typeof document === "undefined") return;
-    let raf = 0;
-    let settle = 0;
-    const run = () => {
-      const m = readTourTargets(step, isMobile, isVisible ?? defaultVisible);
-      setMeasure(m);
-      const shownEls = m.present.length
-        ? m.present.map((k) => document.querySelector(`[data-tour="${k}"]`) as Element | null).filter(Boolean) as Element[]
-        : ([] as Element[]);
-      if (shownEls[0]) {
-        const r = readRect(shownEls[0]);
-        const inView = r.top >= 0 && r.bottom <= (typeof window !== "undefined" ? window.innerHeight : 768);
-        if (!inView) {
-          shownEls[0].scrollIntoView?.({ behavior: reducedMotion ? "auto" : "smooth", block: "nearest" });
-          settle = window.setTimeout(() => {
-            const m2 = readTourTargets(step, isMobile, isVisible ?? defaultVisible);
-            setMeasure(m2);
-            const els2 = m2.present.map((k) => document.querySelector(`[data-tour="${k}"]`) as Element | null).filter(Boolean) as Element[];
-            void els2;
-          }, reducedMotion ? 0 : 350);
-        }
-      }
-    };
-    const onScroll = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        const m = readTourTargets(step, isMobile, isVisible ?? defaultVisible);
-        setMeasure(m);
-        void m;
-      });
-    };
-    run();
-    window.addEventListener("resize", onScroll);
-    window.addEventListener("orientationchange", onScroll);
-    document.addEventListener("scroll", onScroll, true);
-    return () => {
-      window.removeEventListener("resize", onScroll);
-      window.removeEventListener("orientationchange", onScroll);
-      document.removeEventListener("scroll", onScroll, true);
-      if (raf) cancelAnimationFrame(raf);
-      if (settle) window.clearTimeout(settle);
-    };
-  }, [step, isMobile, isVisible, reducedMotion]);
-
-  // Measure the card itself once it is rendered.
-  useLayoutEffect(() => {
-    const card = cardRef.current;
-    if (!card) return;
-    const rect = card.getBoundingClientRect();
-    if (rect.width > 0 || rect.height > 0) {
-      setCardSize((prev) => (prev && Math.abs(prev.width - rect.width) < 1 && Math.abs(prev.height - rect.height) < 1 ? prev : { width: rect.width, height: rect.height }));
-    }
-  }, [stepIndex, measure]);
 
   useFocusTrap(cardRef, onSkip, true);
   useFocusReturn(cardRef, true);
@@ -389,37 +320,14 @@ export function TourOverlay({ stepIndex, isMobile, isVisible, onBack, onNext, on
     primary?.focus();
   }, [stepIndex]);
 
-  const anchorRect = measure?.anchor && measure.rects.length > 0 ? measure.rects[0] : null;
-
-  const cardWidth = Math.min(400, viewport.w - 24);
-  const cardHeight = cardSize?.height ?? 260;
-  const placement: CSSProperties = cardPlacement(anchorRect, viewport, { width: cardWidth, height: cardHeight });
-
-  const present = measure?.present ?? [];
-  const missing = measure?.missing ?? [];
+  // Whether the case being shown is a real user case, or the in-memory
+  // sample/overlay used while the user has no real active case.
+  const isRealCase = active ? cases.some((c) => c.ref === active.ref) : false;
+  const missingCase = step.requiresCase && !active;
+  const usingSample = step.requiresCase && !isRealCase && active != null;
 
   return (
     <div className="gp-ovl" role="presentation" data-onboarding-tour="true">
-      {measure && anchorRect ? (
-        <>
-          <div className="gp-ovl__band gp-ovl__band--top" style={{ height: Math.max(0, anchorRect.top) }} aria-hidden="true" />
-          <div className="gp-ovl__band gp-ovl__band--bottom" style={{ top: anchorRect.bottom, bottom: 0 }} aria-hidden="true" />
-          <div className="gp-ovl__band gp-ovl__band--left" style={{ top: anchorRect.top, height: anchorRect.height, width: Math.max(0, anchorRect.left) }} aria-hidden="true" />
-          <div className="gp-ovl__band gp-ovl__band--right" style={{ top: anchorRect.top, height: anchorRect.height, left: anchorRect.right, right: 0 }} aria-hidden="true" />
-        </>
-      ) : (
-        <div className="gp-ovl__band gp-ovl__band--scrim" aria-hidden="true" />
-      )}
-
-      {measure?.rects.map((r, i) => (
-        <div
-          key={i}
-          className="gp-ovl__hl"
-          aria-hidden="true"
-          style={{ top: r.top - 6, left: r.left - 6, width: r.width + 12, height: r.height + 12 }}
-        />
-      ))}
-
       <section
         ref={cardRef}
         role="dialog"
@@ -428,7 +336,6 @@ export function TourOverlay({ stepIndex, isMobile, isVisible, onBack, onNext, on
         aria-describedby="gp-tour-body"
         className="gp-dlg"
         tabIndex={-1}
-        style={placement}
       >
         <header className="gp-dlg__head">
           <span className="gp-dlg__kicker">{step.kicker}</span>
@@ -437,16 +344,15 @@ export function TourOverlay({ stepIndex, isMobile, isVisible, onBack, onNext, on
         <h2 id="gp-tour-title" className="gp-dlg__title">{step.title}</h2>
         <p id="gp-tour-body" className="gp-dlg__body">{step.body}</p>
         {step.notice && <p className="gp-dlg__notice">{step.notice}</p>}
-
-        {present.length === 0 && (
+        {missingCase && (
           <p className="gp-dlg__missing" role="note">
             <strong>Not available yet.</strong> {step.noteIfMissing}
           </p>
         )}
-        {present.length > 0 && missing.length > 0 && (
-          <p className="gp-dlg__missing gp-dlg__missing--minor" role="note">
-            <strong>Not available here:</strong>{" "}
-            {missing.map((m) => `${m.key} (${m.disabledReason ?? "not available"})`).join("; ")}.
+        {usingSample && (
+          <p className="gp-dlg__missing" role="note">
+            <strong>Sample data.</strong> This walkthrough is using an in-memory sample case — nothing was created,
+            sent or saved. Exit the tour to continue with your own desk.
           </p>
         )}
 
@@ -477,47 +383,17 @@ export function TourOverlay({ stepIndex, isMobile, isVisible, onBack, onNext, on
   );
 }
 
-function defaultVisible(el: Element): boolean {
-  const r = readRect(el as HTMLElement);
-  return r.width > 0 && r.height > 0;
-}
-
-/** Pure placement logic — exported for tests. Returns inline style for the card. */
-export function cardPlacement(
-  anchor: TourRect | null,
-  viewport: { w: number; h: number },
-  card: { width: number; height: number },
-): CSSProperties {
-  if (!anchor) {
-    return { left: Math.max(12, (viewport.w - card.width) / 2), top: Math.max(12, (viewport.h - card.height) / 2), width: card.width };
-  }
-  const gap = 18;
-  const centerX = anchor.left + anchor.width / 2 - card.width / 2;
-  const clampedLeft = Math.min(Math.max(12, centerX), viewport.w - card.width - 12);
-  const belowTop = anchor.bottom + gap;
-  const aboveTop = anchor.top - card.height - gap;
-  if (belowTop + card.height <= viewport.h - 16) {
-    return { left: clampedLeft, top: belowTop, width: card.width };
-  }
-  if (aboveTop >= 12) {
-    return { left: clampedLeft, top: aboveTop, width: card.width };
-  }
-  return { left: Math.max(12, (viewport.w - card.width) / 2), top: Math.max(12, (viewport.h - card.height) / 2), width: card.width };
-}
-
 /* ---------------------------------------------------------------------------
  * Top-level overlay — single source of truth lives in the shell's
  * useOnboarding instance and is passed down.
  * --------------------------------------------------------------------------- */
 
-export function OnboardingOverlay({ ob, isVisible }: { ob: OnboardingApi; isVisible?: (el: Element) => boolean }) {
+export function OnboardingOverlay({ ob }: { ob: OnboardingApi }) {
   if (ob.phase === "idle") return null;
   if (ob.phase === "welcome") return <WelcomeModal onStart={ob.startTour} onDismiss={ob.dismissWelcome} />;
   return (
     <TourOverlay
       stepIndex={ob.stepIndex}
-      isMobile={ob.isMobile}
-      isVisible={isVisible}
       onBack={ob.back}
       onNext={ob.next}
       onSkip={ob.skipTour}
@@ -532,4 +408,3 @@ export function Onboarding({ ready }: { ready: boolean }) {
   const ob = useOnboarding(ready);
   return <OnboardingOverlay ob={ob} />;
 }
-

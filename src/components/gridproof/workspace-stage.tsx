@@ -61,7 +61,7 @@ export function WorkspaceStage({
   if (!response) {
     // Live path is running but the model has not produced anything yet.
     return (
-      <div className="gp-stage">
+      <div className="gp-stage" data-tour-workspace="workspace" data-tour-workspace-kind={intent?.kind ?? ""}>
         <div className="gp-stage__empty" role="status">
           <p className="gp-mono">{isRunning ? "Model is building the workspace…" : "Waiting for the model to answer."}</p>
         </div>
@@ -70,7 +70,7 @@ export function WorkspaceStage({
   }
 
   return (
-    <div className="gp-stage">
+    <div className="gp-stage" data-tour-workspace="workspace" data-tour-workspace-kind={intent?.kind ?? ""}>
       <div className="gp-trail" aria-label="How this workspace was chosen">
         <div className="gp-trail__said">
           <span className="gp-trail__k">You asked</span>

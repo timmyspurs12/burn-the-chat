@@ -52,6 +52,13 @@ interface State {
   activeRef: string | null;
   draft: IntakeDraft;
   intent: Intent | null; // null = Case Desk
+  /**
+   * Session-only in-memory case used by the guided tour when the user has no
+   * active case. Never written to localStorage or IndexedDB by this store —
+   * it exists purely to keep the walkthrough honest and must be cleared on
+   * tour exit. It never shadows a real active case.
+   */
+  tourCase: Case | null;
 }
 
 type Action =
@@ -62,7 +69,8 @@ type Action =
   | { t: "draftReset"; draft?: IntakeDraft }
   | { t: "create"; c: Case }
   | { t: "patch"; ref: string; fn: (c: Case) => Case }
-  | { t: "replaceAll"; cases: Case[] };
+  | { t: "replaceAll"; cases: Case[] }
+  | { t: "tourCase"; c: Case | null };
 
 let intentNonce = 0;
 const nextNonce = () => ++intentNonce;
@@ -99,6 +107,8 @@ export function reducer(s: State, a: Action): State {
       };
     case "replaceAll":
       return { ...s, cases: a.cases, activeRef: a.cases[0]?.ref ?? null, intent: null };
+    case "tourCase":
+      return { ...s, tourCase: a.c };
   }
 }
 
@@ -108,6 +118,7 @@ export const initial: State = {
   activeRef: null,
   draft: emptyDraft(),
   intent: null,
+  tourCase: null,
 };
 
 export { EXTRA_LABELS };
@@ -150,6 +161,7 @@ function useStoreImpl() {
       setIntent: (i: Omit<Intent, "nonce"> | null) => dispatch({ t: "intent", intent: i ? { ...i, nonce: 0 } : null }),
       setDraft: (p: Partial<IntakeDraft>) => dispatch({ t: "draft", patch: p }),
       resetDraft: (d?: IntakeDraft) => dispatch({ t: "draftReset", draft: d }),
+      setTourCase: (c: Case | null) => dispatch({ t: "tourCase", c }),
 
       addEvidence: (r: string, n: NewEvidence): string | null => {
         const cur = ref.current.cases.find((c) => c.ref === r);
@@ -222,6 +234,9 @@ export function useGrid() {
   const s = useContext(Ctx);
   if (!s) throw new Error("useGrid must be used within GridProvider");
   const { state, api } = s;
-  const active = state.cases.find((c) => c.ref === state.activeRef) ?? null;
+  const realActive = state.cases.find((c) => c.ref === state.activeRef) ?? null;
+  // Priority: a real active case wins; the session-only tour overlay is used
+  // only when the user has no real active case. It is never persisted.
+  const active = realActive ?? state.tourCase ?? null;
   return { ...state, active, api, comp: active ? completeness(active) : null };
 }
