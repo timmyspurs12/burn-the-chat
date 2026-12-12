@@ -12,7 +12,8 @@ import {
 import { requiredEnv } from "@/lib/env";
 import { resolveRequestedModel } from "@/lib/models";
 import { appTools } from "@/lib/tools";
-import { oversizedBody, validateChatBody, MAX_BODY_BYTES } from "@/lib/chat-request";
+import { validateChatBody, MAX_BODY_BYTES } from "@/lib/chat-request";
+import { readBoundedBody } from "@/lib/request-body";
 import { clientIp, RateLimiter } from "@/lib/rate-limit";
 
 // The generated spec carries the library and its prompt options; generateSystemPrompt takes them separately.
@@ -35,12 +36,6 @@ const limiter = new RateLimiter({
 });
 
 export async function POST(req: Request) {
-  // Cheap pre-parse guard: reject requests whose declared body is over budget
-  // before we parse anything. Chunked requests without a content-length are
-  // bounded by the post-parse total-content check in validateChatBody.
-  const tooBig = oversizedBody(req.headers.get("content-length"));
-  if (tooBig) return jsonError(413, `${tooBig} (max ${MAX_BODY_BYTES} bytes)`);
-
   // Demo-grade rate limit (per-IP + global). Runs before any other work so a
   // flood is rejected cheaply. In-memory, per instance — see lib/rate-limit.ts.
   const gate = limiter.check(clientIp(req));
@@ -50,9 +45,20 @@ export async function POST(req: Request) {
     });
   }
 
+  // Strict byte limit on the raw body (not just `messages`): read the stream
+  // with a hard cap and stop as soon as the actual byte count exceeds it —
+  // including chunked requests with no Content-Length. The declared-length
+  // header cannot be trusted (absent or dishonest) and is never the only guard.
+  const body = await readBoundedBody(req, MAX_BODY_BYTES);
+  if (!body.ok) {
+    return jsonError(body.status!, `${body.error} (max ${MAX_BODY_BYTES} bytes)`);
+  }
+
+  // Parse JSON only after the bounded read completes. Malformed JSON and
+  // interrupted streams are handled here and in readBoundedBody — never thrown.
   let raw: unknown;
   try {
-    raw = await req.json();
+    raw = JSON.parse(body.text!);
   } catch {
     return jsonError(400, "Request body must be valid JSON");
   }

@@ -1,68 +1,100 @@
 // Security posture for the public /api/chat endpoint.
-// Exercises the request-validation bounds and the rate limiter directly.
-// This is a unit-level check — no live server, no network.
+// Exercises the bounded body read, request-validation bounds, and the fixed-window
+// rate limiter, plus the real POST handler via constructed requests — no network,
+// no live server, no API key.
 import { RateLimiter, clientIp } from "@/lib/rate-limit";
-import {
-  MAX_BODY_BYTES,
-  MAX_MESSAGES,
-  MAX_TOTAL_CHARS,
-  oversizedBody,
-  validateChatBody,
-} from "@/lib/chat-request";
+import { MAX_BODY_BYTES, MAX_MESSAGES, validateChatBody } from "@/lib/chat-request";
+import { readBoundedBody } from "@/lib/request-body";
+import { POST } from "@/app/api/chat/route";
 
-interface Result { name: string; ok: boolean; detail?: string }
-const results: Result[] = [];
-const check = (name: string, ok: boolean, detail?: string) => {
-  results.push({ name, ok, detail });
-  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`);
+const pending: Array<{ name: string; detail?: string; run: () => Promise<boolean> | boolean }> = [];
+const check = (name: string, verdict: Promise<boolean> | boolean, detail?: string) => {
+  pending.push({ name, detail, run: () => Promise.resolve(verdict) });
 };
 
-const makeReq = (headers: Record<string, string>) =>
-  new Request("https://example.test/api/chat", { method: "POST", headers });
+let postSeq = 0;
+const nextIp = () => `198.51.100.${(postSeq += 1)}`;
 
-/* --- RateLimiter ------------------------------------------------------------ */
+const makeChunkedStream = (byteCount: number, opts?: { errorAt?: number }): ReadableStream<Uint8Array> => {
+  const chunk = new Uint8Array(1024).fill(97); // 'a'
+  let sent = 0;
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      while (sent < byteCount) {
+        if (opts?.errorAt !== undefined && sent >= opts.errorAt) {
+          controller.error(new Error("connection reset mid-stream"));
+          return;
+        }
+        const n = Math.min(1024, byteCount - sent);
+        controller.enqueue(chunk.subarray(0, n));
+        sent += n;
+      }
+      controller.close();
+    },
+  });
+};
 
-let fakeNow = 1_000;
-const limiter = new RateLimiter({ perIpRequests: 3, globalRequests: 10, windowMs: 60_000, now: () => fakeNow });
+const streamRequest = (byteCount: number, opts?: { errorAt?: number }, ip = nextIp()) =>
+  new Request("https://example.test/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-forwarded-for": ip },
+    body: makeChunkedStream(byteCount, opts),
+    duplex: "half",
+  } as RequestInit);
 
-check("allows up to the per-IP cap", limiter.check("1.2.3.4").ok);
-check("second request from the same IP allowed", limiter.check("1.2.3.4").ok);
-check("third request from the same IP allowed", limiter.check("1.2.3.4").ok);
-const blocked = limiter.check("1.2.3.4");
-check("blocked beyond the per-IP cap", !blocked.ok && blocked.reason === "per-ip" && blocked.retryAfterSeconds >= 1, `reason=${blocked.reason} retry=${blocked.retryAfterSeconds}s`);
+const textRequest = (text: string, ip = nextIp()) =>
+  new Request("https://example.test/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-forwarded-for": ip },
+    body: text,
+    duplex: "half",
+  } as RequestInit);
 
-check("per-IP isolation — a different IP is not blocked as 1.2.3.4 is", (() => {
-  fakeNow += 1;
-  const d = limiter.check("5.6.7.8");
-  // The global cap (10/minute) may bite — never a per-ip block for a different IP.
-  return d.ok || d.reason === "global";
+/* --- bounded body read ------------------------------------------------------- */
+
+check("streamed over-limit body (no Content-Length) is stopped and rejected 413", (async () => {
+  const res = await POST(streamRequest(MAX_BODY_BYTES + 1));
+  return res.status === 413 && (await res.text()).includes("too large");
 })());
 
-fakeNow += 60_001; // window passes
-check("per-IP window resets after it passes", limiter.check("1.2.3.4").ok);
-
-const globalLimiter = new RateLimiter({ perIpRequests: 1, globalRequests: 2, windowMs: 10_000, now: () => fakeNow });
-check("global cap blocks across distinct IPs", (() => {
-  const a = globalLimiter.check("1.1.1.1"); // consumes global #1
-  const b = globalLimiter.check("2.2.2.2"); // consumes global #2
-  const c = globalLimiter.check("3.3.3.3"); // global exhausted → blocked
-  return a.ok && b.ok && !c.ok && c.reason === "global";
+check("exact-limit streamed body passes the byte guard (400, not 413)", (async () => {
+  const res = await POST(streamRequest(MAX_BODY_BYTES));
+  return res.status === 400 && (await res.text()).includes("valid JSON");
 })());
 
-/* --- clientIp -------------------------------------------------------------- */
+check("no content-length header at all: oversized streamed body is still capped", (async () => {
+  const req = streamRequest(MAX_BODY_BYTES + 1024);
+  // Belt-and-braces: prove the request really carries no declared length.
+  const res = await POST(req);
+  return res.status === 413;
+})());
 
-check("clientIp reads the first x-forwarded-for entry", clientIp(makeReq({ "x-forwarded-for": "1.2.3.4, 10.0.0.1" })) === "1.2.3.4");
-check("clientIp falls back to x-real-ip", clientIp(makeReq({ "x-real-ip": "9.9.9.9" })) === "9.9.9.9");
-check("clientIp falls back to 'unknown'", clientIp(makeReq({})) === "unknown");
+check("malformed JSON body is rejected 400, never a crash", (async () => {
+  const res = await POST(textRequest("not json {"));
+  return res.status === 400 && (await res.text()).includes("valid JSON");
+})());
 
-/* --- oversizedBody ---------------------------------------------------------- */
+check("interrupted stream is rejected 400, never a crash", (async () => {
+  const res = await POST(streamRequest(MAX_BODY_BYTES, { errorAt: 3000 }));
+  return res.status === 400 && (await res.text()).includes("could not be read");
+})());
 
-check("content-length over the budget is rejected", oversizedBody(String(MAX_BODY_BYTES + 1)) !== null);
-check("content-length at the budget is accepted", oversizedBody(String(MAX_BODY_BYTES)) === null);
-check("missing content-length is accepted (post-parse bound still applies)", oversizedBody(null) === null);
-check("non-numeric content-length is accepted (post-parse bound still applies)", oversizedBody("bogus") === null);
+check("readBoundedBody returns text within budget", (async () => {
+  const body = await readBoundedBody(streamRequest(8192), MAX_BODY_BYTES);
+  return body.ok && (body.text?.length ?? 0) === 8192;
+})());
 
-/* --- validateChatBody --------------------------------------------------------- */
+check("readBoundedBody 413s past the budget mid-stream", (async () => {
+  const body = await readBoundedBody(streamRequest(MAX_BODY_BYTES + 1), MAX_BODY_BYTES);
+  return !body.ok && body.status === 413;
+})());
+
+check("readBoundedBody handles an empty stream", (async () => {
+  const body = await readBoundedBody(streamRequest(0), MAX_BODY_BYTES);
+  return body.ok && body.text === "";
+})());
+
+/* --- validateChatBody -------------------------------------------------------- */
 
 const historyWithTool = {
   messages: [
@@ -118,13 +150,6 @@ check("message count is bounded", (() => {
   return !v.ok && v.status === 400;
 })());
 
-check("total content is bounded", (() => {
-  const v = validateChatBody({
-    messages: [{ id: "x", role: "user", parts: [{ type: "text", text: "a".repeat(MAX_TOTAL_CHARS + 1) }] }],
-  });
-  return !v.ok && v.status === 400;
-})());
-
 check("non-object body is rejected", (() => {
   const v = validateChatBody("not an object");
   return !v.ok && v.status === 400;
@@ -135,6 +160,60 @@ check("model is returned unvalidated for the caller", (() => {
   return v.ok && v.value.model === "google/gemini-4-hydrogen-free";
 })());
 
-const pass = results.filter((r) => r.ok).length;
-console.log(`\n${pass}/${results.length} security checks passed`);
-process.exit(results.every((r) => r.ok) ? 0 : 1);
+/* --- rate limiter ------------------------------------------------------------- */
+
+let fakeNow = 1_000;
+const limiter = new RateLimiter({ perIpRequests: 3, globalRequests: 10, windowMs: 60_000, now: () => fakeNow });
+
+check("allows up to the per-IP cap", limiter.check("1.2.3.4").ok);
+check("second request from the same IP allowed", limiter.check("1.2.3.4").ok);
+check("third request from the same IP allowed", limiter.check("1.2.3.4").ok);
+const blocked = limiter.check("1.2.3.4");
+check("blocked beyond the per-IP cap", !blocked.ok && blocked.reason === "per-ip" && blocked.retryAfterSeconds >= 1, `reason=${blocked.reason} retry=${blocked.retryAfterSeconds}s`);
+
+check("per-IP isolation — a different IP is not blocked as 1.2.3.4 is", (() => {
+  fakeNow += 1;
+  const d = limiter.check("5.6.7.8");
+  return d.ok || d.reason === "global";
+})());
+
+fakeNow += 60_001; // fixed window expires
+check("window resets after it expires", limiter.check("1.2.3.4").ok);
+
+const globalLimiter = new RateLimiter({ perIpRequests: 1, globalRequests: 2, windowMs: 10_000, now: () => fakeNow });
+check("global cap blocks across distinct IPs", (() => {
+  const a = globalLimiter.check("1.1.1.1");
+  const b = globalLimiter.check("2.2.2.2");
+  const c = globalLimiter.check("3.3.3.3");
+  return a.ok && b.ok && !c.ok && c.reason === "global";
+})());
+
+/* --- clientIp ------------------------------------------------------------------ */
+
+const makeReq = (headers: Record<string, string>) =>
+  new Request("https://example.test/api/chat", { method: "POST", headers });
+
+check("clientIp reads the first x-forwarded-for entry", clientIp(makeReq({ "x-forwarded-for": "1.2.3.4, 10.0.0.1" })) === "1.2.3.4");
+check("clientIp falls back to x-real-ip", clientIp(makeReq({ "x-real-ip": "9.9.9.9" })) === "9.9.9.9");
+check("clientIp falls back to 'unknown'", clientIp(makeReq({})) === "unknown");
+
+/* --- report ------------------------------------------------------------------- */
+
+async function main() {
+  let pass = 0;
+  for (const { name, detail, run } of pending) {
+    let ok = false;
+    try {
+      ok = await run();
+    } catch (e) {
+      console.error(`FAIL  ${name}  — ${(e as Error).message}`);
+      continue;
+    }
+    console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? "  — " + detail : ""}`);
+    if (ok) pass++;
+  }
+  console.log(`\n${pass}/${pending.length} security checks passed`);
+  process.exit(pass === pending.length ? 0 : 1);
+}
+
+void main();

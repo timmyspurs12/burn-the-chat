@@ -147,14 +147,18 @@ To learn more about OpenUI, take a look at the following resources:
 compose-a-workbench showcase). It is protected at the request boundary, not
 by auth:
 
-- **Rate limiting** — a demo-grade sliding-window limiter (per client IP, plus
+- **Rate limiting** — a demo-grade fixed-window limiter (per client IP, plus
   a process-wide cap). Configurable via `GRIDPROOF_RATE_LIMIT_PER_IP` and
   `GRIDPROOF_RATE_LIMIT_GLOBAL` (default 20 / 120 per minute). The per-IP limit
   is keyed on the platform-supplied forwarding headers (`x-forwarded-for` /
   `x-real-ip`), never on client-controlled content.
-- **Body bounds** — a declared-size pre-parse guard (413) and post-parse total
-  content limit (~128 KB), a message-count cap, and only `user`/`assistant`
-  roles and text/reasoning/tool parts (no system prompts, no file uploads).
+- **Body bounds** — a strict byte budget on the *entire* raw body (~128 KB),
+  enforced by reading the stream itself: reading stops and the request is
+  rejected with 413 as soon as the actual byte count exceeds the limit —
+  including chunked requests with no `Content-Length`. JSON is parsed only
+  after the bounded read completes. A message-count cap and only `user`/`assistant`
+  roles and text/reasoning/tool parts (no system prompts, no file uploads)
+  bound the parsed content.
 - **Model allowlist** — only the models in `src/lib/models.tsx` are accepted.
 
 What this is *not*: an authentication boundary. It is a per-process,
@@ -182,7 +186,7 @@ npm run verify      # state + fallback + live-path + security checks (Node)
 - `verify:live` — system prompt carries the library; checked-in spec is the 19-
   component library; and (with `VERIFY_BASE=<your dev server>`) `/api/chat` does
   not reject locally-generated thread ids as missing Cloud conversations.
-- `verify:security` — rate limiting (per-IP / global / window reset), the
+- `verify:security` — fixed-window rate limiting (per-IP / global / window reset), the strict streamed body read (exact-limit acceptance, over-limit 413, missing `Content-Length`, interrupted stream, empty body), the shape/role/part validators, and the client-IP extraction.
   client-IP extraction, body and role/part bounds, and the 413/429/400 paths.
 
 Manual browser QA (observed by the PR author) covers the live path end to

@@ -1,9 +1,13 @@
 /**
  * Demo-grade rate limiting for the public /api/chat endpoint.
  *
- * What this is: an in-process sliding-window counter (per-IP + a global cap),
+ * What this is: an in-process fixed-window counter (per-IP + a global cap),
  * so a single browser session (or a tight burst of bot probes) cannot burn the
  * server-side OpenUI Gateway key by hammering the endpoint.
+ *
+ * Fixed-window (not sliding): a caller can briefly exceed the limit at a window
+ * boundary (up to the full limit in each of two adjacent windows). That is the
+ * documented behavior, not a bug.
  *
  * What this is NOT (read this before calling it "secure"): it is per-process
  * and per-instance. On serverless deployments (Vercel) each cold-start/instance
@@ -19,7 +23,7 @@ export interface RateLimitOptions {
   perIpRequests: number;
   /** Maximum requests per minute across the whole process, from any IP. */
   globalRequests: number;
-  /** Sliding-window length in ms (default 60_000). */
+  /** Fixed-window length in ms (default 60_000). */
   windowMs?: number;
   /** Clock — injectable for tests. Defaults to Date.now. */
   now?: () => number;
