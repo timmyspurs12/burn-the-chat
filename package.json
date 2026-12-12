@@ -16,7 +16,8 @@
     "verify:state": "node scripts/verify.mjs state",
     "verify:fallback": "node scripts/verify.mjs fallback",
     "verify:live": "node scripts/verify.mjs live",
-    "verify:security": "node scripts/verify.mjs security"
+    "verify:security": "node scripts/verify.mjs security",
+    "verify:intake": "node scripts/verify.mjs intake-issue"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.72",
@@ -35,11 +36,15 @@
   },
   "devDependencies": {
     "@openuidev/cli": "0.6.4",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.3.0",
+    "jsdom": "^31.2.0",
     "typescript": "^5"
   },
   "allowScripts": {

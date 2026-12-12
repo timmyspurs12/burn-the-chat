@@ -12,23 +12,42 @@ import { dirname, join } from "node:path";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const esbuild = join(root, "node_modules/.bin/esbuild");
 
-const requested = process.argv[2]; // state | fallback | live
-const tests = ["state", "fallback", "live", "security"].filter((t) => !requested || t === requested);
-if (tests.length === 0) {
-  console.error(`Unknown test "${requested}". Expected: state | fallback | live | security`);
+const requested = process.argv[2]; // state | fallback | live | security | intake-issue
+const TESTS = {
+  state:        { ext: "ts",  extras: [] },
+  fallback:     { ext: "ts",  extras: [] },
+  live:         { ext: "ts",  extras: [] },
+  security:     { ext: "ts",  extras: ["--external:@vercel/*", "--external:@openuidev/*"] },
+  // Component-level regression checks. jsdom and React must load natively so
+  // the component and the test share one React instance; the security test
+  // externalizes @vercel/* and @openuidev/* for the same reason.
+  "intake-issue": {
+    ext: "tsx",
+    extras: [
+      "--external:jsdom",
+      "--external:react",
+      "--external:react-dom",
+      "--external:react-dom/client",
+      "--external:react/jsx-runtime",
+      "--external:react/jsx-dev-runtime",
+      "--external:@testing-library/*",
+    ],
+  },
+};
+const names = Object.keys(TESTS);
+const requestedTests = (requested ? requested.split(",") : names).filter((t) => names.includes(t));
+if (requested && requestedTests.length === 0) {
+  console.error(`Unknown test "${requested}". Expected: ${names.join(" | ")}`);
   process.exit(2);
 }
 
 let failures = 0;
-for (const test of tests) {
+for (const test of requestedTests) {
+  const cfg = TESTS[test];
   const out = join(root, ".verify-out", `${test}.mjs`);
-  // The security test exercises the real route, whose dependency tree pulls in
-  // CJS packages with dynamic require (e.g. @vercel/oidc via @openuidev/server).
-  // Keep those external so Node loads them natively instead of an esm-bundled shim.
-  const extras = test === "security" ? ["--external:@vercel/*", "--external:@openuidev/*"] : [];
   execFileSync(esbuild, [
-    join(root, "scripts/verify", `${test}.ts`),
-    "--bundle", "--platform=node", "--format=esm", `--outfile=${out}`, ...extras,
+    join(root, "scripts/verify", `${test}.${cfg.ext}`),
+    "--bundle", "--platform=node", "--format=esm", `--outfile=${out}`, ...cfg.extras,
   ], { stdio: ["ignore", "ignore", "inherit"] });
   try {
     execFileSync("node", [out], { stdio: ["ignore", "inherit", "inherit"], cwd: root });

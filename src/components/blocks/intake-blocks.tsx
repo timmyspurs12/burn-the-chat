@@ -167,17 +167,22 @@ export function Field({
   if (kind === "evidence") return <EvidencePick />;
 
   const isExtra = EXTRA_KEYS.has(fieldKey);
+  // The issue dropdown is application-controlled: it is never derived from
+  // model-supplied options. Options come from the canonical ISSUES mapping and
+  // the HTML value is the canonical IssueType key — AI-generated label text
+  // ("Token not received", "Meter fault", ...) can never match, because it is
+  // never consulted. Model-generated options are preserved for other select
+  // fields (duration, scope, ...).
+  const isIssue = fieldKey === "issue";
+  const issueOptions = isIssue ? (Object.entries(ISSUES) as [IssueType, { label: string }][]) : null;
   const get = (): string => {
     if (isExtra) return draft.extra[fieldKey] ?? "";
-    if (fieldKey === "issue") return draft.issue ? ISSUES[draft.issue as IssueType].label : "";
+    if (isIssue) return draft.issue; // canonical key
     return (draft as unknown as Record<string, string>)[fieldKey] ?? "";
   };
   const set = (v: string) => {
     if (isExtra) return api.setDraft({ extra: { ...draft.extra, [fieldKey]: v } });
-    if (fieldKey === "issue") {
-      const k = (Object.keys(ISSUES) as IssueType[]).find((i) => ISSUES[i].label === v) ?? "";
-      return api.setDraft({ issue: k });
-    }
+    if (isIssue) return api.setDraft({ issue: v as IssueType });
     api.setDraft({ [fieldKey]: v } as Partial<IntakeDraft>);
   };
   const val = get();
@@ -210,9 +215,15 @@ export function Field({
       ) : kind === "select" ? (
         <select {...common} onChange={(e) => set(e.target.value)}>
           <option value="">Choose…</option>
-          {(options ?? []).map((o) => (
-            <option key={o}>{o}</option>
-          ))}
+          {isIssue
+            ? (issueOptions ?? []).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v.label}
+                </option>
+              ))
+            : (options ?? []).map((o) => (
+                <option key={o}>{o}</option>
+              ))}
         </select>
       ) : (
         <input type={kind === "date" || kind === "time" ? kind : "text"} max={kind === "date" ? isoDay(0) : undefined} {...common} onChange={(e) => set(e.target.value)} />
