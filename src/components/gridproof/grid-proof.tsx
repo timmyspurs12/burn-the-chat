@@ -44,6 +44,7 @@ function fallbackCompose(intent: Intent, active: ReturnType<typeof useGrid>["act
 function ShellInner({ model, onModelChange }: { model: string; onModelChange: (m: string) => void }) {
   const { ready, intent, active } = useGrid();
   const onboarding = useOnboarding(ready);
+  const inTour = onboarding.phase === "tour";
   const [sheet, setSheet] = useState(false);
 
   const processMessage = useThread((s) => s.processMessage);
@@ -54,18 +55,23 @@ function ShellInner({ model, onModelChange }: { model: string; onModelChange: (m
   // computed from the same intent + case record, never a second source.
   // This is derived, not stored, so it cannot go stale and cannot be
   // refreshed without an intent change.
-  const fallback = threadError && intent ? fallbackCompose(intent, active) : null;
+  // During the guided tour the stage renders the same deterministic composer
+  // as offline use — the tour navigates via the real intent flow without ever
+  // invoking the model or submitting a complaint.
+  const fallback = (threadError || inTour) && intent ? fallbackCompose(intent, active) : null;
 
   // Seed the intake draft is handled inside the store's setIntent (local
   // application state seeded from the user's own words, independent of path).
   useEffect(() => {
-    if (!intent) return;
+    if (!intent || inTour) return;
     void processMessage({ role: "user", content: intent.utterance });
-  }, [intent, processMessage]);
+  }, [intent, processMessage, inTour]);
 
-  const retryLive = intent
-    ? () => void processMessage({ role: "user", content: intent.utterance })
-    : undefined;
+  const retryLive = inTour
+    ? undefined
+    : intent
+      ? () => void processMessage({ role: "user", content: intent.utterance })
+      : undefined;
 
   if (!ready) {
     return (

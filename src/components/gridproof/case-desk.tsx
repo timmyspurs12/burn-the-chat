@@ -84,7 +84,7 @@ export function CaseDesk() {
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   return (
-    <div className="gp-desk">
+    <div className="gp-desk" data-tour-workspace="desk">
       <section className="gp-desk__hero" aria-labelledby="desk-h">
         <div className="gp-desk__blob" aria-hidden="true" />
         <div className="gp-desk__dots" aria-hidden="true" />
@@ -99,7 +99,7 @@ export function CaseDesk() {
         <p className="gp-desk__lede">
           Say what happened in your own words. GridProof builds the exact workspace the job needs: intake, evidence review, or a complaint ready to check and send.
         </p>
-        <div className="gp-desk__composer" data-tour="composer-hero">
+        <div className="gp-desk__composer">
           <Composer variant="hero" />
           <span className="gp-desk__note" aria-hidden="true">
             start here
@@ -114,7 +114,7 @@ export function CaseDesk() {
         <EmptyDesk onSample={api.loadSample} onNew={() => api.setIntent({ kind: "intake", utterance: "I want to report a new electricity problem.", reason: "Started a new complaint → incident-intake workspace." })} />
       ) : (
         <div className="gp-desk__cols">
-          <section className="gp-register" data-tour="register" aria-labelledby="reg-h">
+          <section className="gp-register" aria-labelledby="reg-h">
             <header className="gp-register__head">
               <div>
                 <Kicker>Case register</Kicker>
@@ -131,7 +131,7 @@ export function CaseDesk() {
 
             {needs.length > 0 && (
               <>
-                <h3 className="gp-register__group gp-register__group--hot" data-tour="needs">
+                <h3 className="gp-register__group gp-register__group--hot">
                   <span aria-hidden="true">!</span> Needs your attention
                 </h3>
                 <ul className="gp-register__list">
@@ -153,7 +153,7 @@ export function CaseDesk() {
             )}
           </section>
 
-          <aside className="gp-ledger-side" data-tour="recent" aria-labelledby="recent-h">
+          <aside className="gp-ledger-side" aria-labelledby="recent-h">
             <Kicker>Recently updated</Kicker>
             <h2 id="recent-h" className="gp-register__title gp-register__title--sm">
               Latest entries
