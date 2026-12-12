@@ -141,13 +141,37 @@ To learn more about OpenUI, take a look at the following resources:
 - [OpenUI Documentation](https://openui.com/docs) - learn about OpenUI features and API.
 - [OpenUI GitHub repository](https://github.com/thesysdev/openui) - your feedback and contributions are welcome!
 
+## Security
+
+`/api/chat` is an **unauthenticated demo endpoint** by design (a public,
+compose-a-workbench showcase). It is protected at the request boundary, not
+by auth:
+
+- **Rate limiting** — a demo-grade sliding-window limiter (per client IP, plus
+  a process-wide cap). Configurable via `GRIDPROOF_RATE_LIMIT_PER_IP` and
+  `GRIDPROOF_RATE_LIMIT_GLOBAL` (default 20 / 120 per minute). The per-IP limit
+  is keyed on the platform-supplied forwarding headers (`x-forwarded-for` /
+  `x-real-ip`), never on client-controlled content.
+- **Body bounds** — a declared-size pre-parse guard (413) and post-parse total
+  content limit (~128 KB), a message-count cap, and only `user`/`assistant`
+  roles and text/reasoning/tool parts (no system prompts, no file uploads).
+- **Model allowlist** — only the models in `src/lib/models.tsx` are accepted.
+
+What this is *not*: an authentication boundary. It is a per-process,
+in-memory counter. On serverless platforms each instance counts separately,
+the forwarded-for header is spoofable where the platform does not overwrite
+it, and a distributed flood can bypass it. For anything beyond a demo, add an
+edge/WAF rate limit or a shared rate store (e.g. Upstash) or an
+authentication layer before launch — do not treat this as a security guarantee.
+The `THESYS_API_KEY` stays server-side; no secret is exposed to the client.
+
 ## Verification
 
 ```bash
 npm run typecheck   # TypeScript
 npm run lint        # eslint (0 errors expected; img warnings are pre-existing)
 npm run build       # Next.js production build
-npm run verify      # state + fallback + live-path checks (Node, no browser)
+npm run verify      # state + fallback + live-path + security checks (Node)
 ```
 
 - `verify:state` — creating a case feeds the desk, evidence add/review, case
@@ -158,10 +182,15 @@ npm run verify      # state + fallback + live-path checks (Node, no browser)
 - `verify:live` — system prompt carries the library; checked-in spec is the 19-
   component library; and (with `VERIFY_BASE=<your dev server>`) `/api/chat` does
   not reject locally-generated thread ids as missing Cloud conversations.
+- `verify:security` — rate limiting (per-IP / global / window reset), the
+  client-IP extraction, body and role/part bounds, and the 413/429/400 paths.
 
-The full live path (model streams OpenUI Lang, the app identifies the source as
-live, no fallback is substituted) requires a configured `THESYS_API_KEY` and a
-browser session. Exact acceptance procedure:
+Manual browser QA (observed by the PR author) covers the live path end to
+end: complaint intake, live model generation, case management, evidence
+review, document preparation, evidence upload/preview/download, refresh
+survival, and 1440/768/390 layout. Automated checks above verify state,
+fallback and request guards — **not** visual rendering or the live gateway.
+The full acceptance procedure:
 
 1. `cp .env.example .env.local` (or add your `THESYS_API_KEY`) — never commit it.
 2. `npm run dev` — opens `localhost:3000`.
@@ -174,5 +203,4 @@ browser session. Exact acceptance procedure:
    review approval must reset (the document cannot be treated as reviewed).
 
 Without `VERIFY_BASE`/`THESYS_API_KEY` the live-API check reports the honest
-503 (the fallback is then the expected, labelled behavior). Without a browser,
-layout/visual QA is not performed.
+503 (the fallback is then the expected, labelled behavior).

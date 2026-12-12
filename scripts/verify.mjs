@@ -13,9 +13,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const esbuild = join(root, "node_modules/.bin/esbuild");
 
 const requested = process.argv[2]; // state | fallback | live
-const tests = ["state", "fallback", "live"].filter((t) => !requested || t === requested);
+const tests = ["state", "fallback", "live", "security"].filter((t) => !requested || t === requested);
 if (tests.length === 0) {
-  console.error(`Unknown test "${requested}". Expected: state | fallback | live`);
+  console.error(`Unknown test "${requested}". Expected: state | fallback | live | security`);
   process.exit(2);
 }
 
