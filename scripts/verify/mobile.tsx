@@ -39,7 +39,7 @@ const block = (media: number): string => {
   return out;
 };
 const mob = block(720);
-const mid = block(1024);
+const mid = block(1399);
 
 const results: Array<{ name: string; ok: boolean; detail?: string }> = [];
 const check = (name: string, ok: boolean, detail?: string) => {
@@ -81,16 +81,20 @@ check(
   /\.gp-top__selectors,\s*\.gp-top__actions\s*\{\s*display:\s*contents/.test(cssText),
 );
 check(
-  "mid-range ≤1024px: desktop nav collapses to icon tabs",
+  "header base: selectors bounded at every width (never blow out)",
+  /\.gp-casechip select\s*\{[^}]*max-width:\s*116px/.test(cssText) && /\.gp-modelchip select\s*\{[^}]*max-width:\s*132px/.test(cssText),
+);
+check(
+  "header base: chips shrink-safe and the right cluster keeps min-width: 0",
+  /\.gp-casechip,\s*\.gp-modelchip\s*\{[^}]*min-width:\s*0/.test(cssText) && /\.gp-top__right\s*\{[^}]*min-width:\s*0/.test(cssText),
+);
+check(
+  "mid-range ≤1399px: desktop nav collapses to icon tabs",
   /\.gp-navtab\s+span\s*\{\s*display:\s*none/.test(mid) && /\.gp-newbtn span\s*\{\s*display:\s*none/.test(mid),
 );
 check(
-  "mid-range ≤1024px: selectors stay bounded",
-  /\.gp-casechip select\s*\{[^}]*max-width:\s*116px/.test(mid) && /\.gp-modelchip select\s*\{[^}]*max-width:\s*132px/.test(mid),
-);
-check(
-  "mid-range ≤1024px: chips can shrink instead of blowing out the header",
-  /\.gp-casechip,\s*\.gp-modelchip\s*\{[^}]*min-width:\s*0/.test(mid),
+  "mid-range ≤1399px: compaction is cosmetic only — no controls hidden or removed",
+  /\.gp-top\s*\{[^}]*gap:\s*8px/.test(mid) && !/gp-navtab\s*\{[^}]*display:\s*none/.test(mid),
 );
 check("mobile 720px: header wraps into two rows", /\.gp-top\s*\{[^}]*flex-wrap:\s*wrap/.test(mob));
 check(
