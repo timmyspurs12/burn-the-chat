@@ -29,24 +29,28 @@ You can start editing the page by modifying `src/app/api/chat/route.ts` and impr
 by adding system prompts or tools. A LangGraph scaffold puts the implementation in
 `src/agent.ts` instead.
 
-## Intelligent UI answers
+## GridProof: OpenUI workspace library
 
-`src/lib/library.ts` re-exports `library` and `promptOptions` from
-`@openuidev/intelligent-ui-library` (pinned to `0.0.2`). Answers start with `Col` and
-use components such as `Title`, `Text`, `Table`, `Chart` and `Form`.
+`src/lib/library.tsx` defines the GridProof component library — 19 components
+(`Workspace`, `Region`, `CaseHeader`, `IncidentSummary`, `Chronology`,
+`ContactLog`, `EvidenceChecklist`, `EvidenceLedger`, `AddEvidence`, `NextAction`,
+`DocumentAccess`, `DocumentStudio`, `ReviewGate`, `Note`, `Annotation`,
+`IntakeStep`, `Field`, `Understood`, `IntakeSheet`). The stable shell (TopBar,
+Case Desk, mobile tab bar) is owned by the app and is never generated; only the
+task workspace is generated. The live model receives the library spec as the system
+prompt and writes the task-specific workspace as OpenUI Lang, which the
+`@openuidev/react-lang` `<Renderer />` (with `library={library}`) parses and renders.
 
-`pnpm generate` runs `openui generate src/lib/library.ts --spec --out src/generated/spec.json`.
+`pnpm generate` runs `openui generate src/lib/library.tsx --spec --out src/generated/spec.json`.
 It runs automatically before `pnpm dev`. After changing the library or prompt options,
 run it before `pnpm build` too. The checked-in spec supplies the library and prompt
-options separately to `generateSystemPrompt({ cloud: true, library, promptOptions })` in every backend.
-To add rules, extend the exported `promptOptions` and spread the library's
-`additionalRules`; keep its default `examples`.
+options separately to `generateSystemPrompt({ cloud: true, library, promptOptions })` in the chat route.
 
-The chat still uses `AgentInterface`, adapters, theming and styles from
-`@openuidev/react-ui`. The new library's `ThemeProvider` wraps the chat and receives
-the same `mode`, so answers follow both the system preference and the footer's
-light/dark toggle. Previously saved answers using old component names cannot render
-with this library; start a new chat.
+The app is a complaint-workbench, not a general chat: there is no `AgentInterface`
+and no generic chat bubble UI. `src/components/gridproof/` composes the shell and
+the workspace stage. When the live model path is unavailable, a deterministic
+fallback (labelled "Deterministic demo fallback") composes the same workspace from
+the user's words and the live case record — it is never presented as live generation.
 
 ## Deploy
 
@@ -85,27 +89,32 @@ Eve `agent/tools/` folder wrap it.
 
 ## Conversation storage
 
-The browser creates and reads conversations through `useOpenuiCloudStorage()`
-with a short-lived token from `/api/frontend-token`. The chat route checks the
-thread is this user's, then loads its earlier turns with
-`openui.langgraph.conversations.items.list` from `@openuidev/server`: only the
-browser's last message, the new question, is used. The LangGraph `afterAgent`
-middleware saves the complete new turn with `items.create` once after a
-successful run: user message, assistant messages, tool calls, and tool results.
-Persistence finishes before the stream ends; failed or stopped runs are not
-persisted.
+This app uses an **in-memory, session-local** conversation model:
 
-The model route sends the loaded history to stateless Chat Completions. The
-browser storage adapter does not write messages, so turns are not saved twice.
-Vercel AI SDK and Eve use their own generation paths; this LangGraph persistence
-hook does not apply to those overlays.
+- `ChatProvider` is created without a storage adapter, so conversations live in
+  memory only. No OpenUI Cloud conversation is created, and no Cloud history is
+  read or written — `/api/chat` treats the client-supplied `threadId` as
+  diagnostic metadata, never as an authorization credential.
+- The full message history is preserved and sent with each chat request.
+- Genuine OpenUI Gateway streaming is unchanged: the route builds the system
+  prompt from the checked-in library spec, calls `streamText({ model:
+  openai.chat(model), ... })` against `https://api.thesys.dev/v1`, and returns a
+  UI-message stream that `@openuidev/react-headless` parses and the
+  `<Renderer />` renders.
+- Without a configured `THESYS_API_KEY` the route returns `503` honestly, and
+  the UI composes the same workspace deterministically and **labels it**
+  "Deterministic demo fallback" — it is never presented as live generation.
+- Case data is stored in this browser's localStorage (`gridproof.v1`); evidence
+  file bytes are stored in this browser's IndexedDB (`gridproof-files`,
+  `lib/files.ts`). Nothing is sent to any server; there is no persistence plane.
 
-Add a LangGraph checkpointer only for graph-specific durable state, interrupts,
-or resumable runs.
+To add real persistence, build a `ChatStorage` for `ChatProvider` (e.g. the
+OpenUI Cloud storage) and update the chat route to check ownership and save the
+turn — do not leave a hybrid (in-memory client + Cloud-owned route).
 
 ## Switching Models
 
-Use the model switcher in the chat header to choose a model for new messages. The starter keeps a
+Use the model selector in the top bar to choose a model for new messages. The starter keeps a
 hardcoded model list in `src/lib/models.tsx`, a curated subset of the
 [OpenUI Gateway models page](https://www.openui.com/cloud/gateway/models), and sends the selected
 `provider/model` id to `/api/chat`, which validates it against the same list. The list starts with
@@ -119,9 +128,9 @@ list](https://models.dev/providers/openrouter/).
 
 - `@openuidev/lang-core` — `generateSystemPrompt({ cloud: true })` used by the
   `/api/chat` route.
-- `@openuidev/intelligent-ui-library` — the answer components, prompt options and answer theme.
-- `@openuidev/react-ui` — the chat UI runtime
-  (`AgentInterface`, `fetchLLM`, `ModelSwitcher`, storage/stream contracts).
+- `src/lib/library.tsx` — the GridProof component library (19 components) and `promptOptions`, registered in `/api/chat` and used by the `<Renderer />` via `library={library}`.
+- `@openuidev/react-lang` — the `<Renderer />` + `parseMessage` + `createParser` that parse and render the model's OpenUI Lang program against the library.
+- `@openuidev/react-headless` — session streaming (`fetchLLM`, `vercelAIAdapter`, `vercelAIMessageFormat`).
 
 A devtools widget is available automatically in development.
 
@@ -131,3 +140,39 @@ To learn more about OpenUI, take a look at the following resources:
 
 - [OpenUI Documentation](https://openui.com/docs) - learn about OpenUI features and API.
 - [OpenUI GitHub repository](https://github.com/thesysdev/openui) - your feedback and contributions are welcome!
+
+## Verification
+
+```bash
+npm run typecheck   # TypeScript
+npm run lint        # eslint (0 errors expected; img warnings are pre-existing)
+npm run build       # Next.js production build
+npm run verify      # state + fallback + live-path checks (Node, no browser)
+```
+
+- `verify:state` — creating a case feeds the desk, evidence add/review, case
+  edits write chronology, document edits reset review approval, localStorage
+  round trip.
+- `verify:fallback` — every deterministic-fallback composition parses through
+  the real OpenUI parser; intake draft seeding is verified.
+- `verify:live` — system prompt carries the library; checked-in spec is the 19-
+  component library; and (with `VERIFY_BASE=<your dev server>`) `/api/chat` does
+  not reject locally-generated thread ids as missing Cloud conversations.
+
+The full live path (model streams OpenUI Lang, the app identifies the source as
+live, no fallback is substituted) requires a configured `THESYS_API_KEY` and a
+browser session. Exact acceptance procedure:
+
+1. `cp .env.example .env.local` (or add your `THESYS_API_KEY`) — never commit it.
+2. `npm run dev` — opens `localhost:3000`.
+3. In a browser: describe a new complaint in the hero (e.g. "My shop has had no
+   electricity since yesterday"). The stage label must read "Live model ·
+   streaming" / "Live · <model>", never "Deterministic demo fallback".
+4. "What evidence am I missing?" — choose the evidence vault, add a file, accept
+   it in the ledger. Refresh the page: the case must survive.
+5. In the document studio, review the draft, then edit an incident detail — the
+   review approval must reset (the document cannot be treated as reviewed).
+
+Without `VERIFY_BASE`/`THESYS_API_KEY` the live-API check reports the honest
+503 (the fallback is then the expected, labelled behavior). Without a browser,
+layout/visual QA is not performed.

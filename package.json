@@ -4,14 +4,18 @@
   "private": true,
   "scripts": {
     "generate:apiKey": "openui generate-api-key",
-    "generate": "openui generate src/lib/library.ts --spec --out src/generated/spec.json",
+    "generate": "openui generate src/lib/library.tsx --spec --out src/generated/spec.json",
     "predev": "npm run generate",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "deploy": "openui deploy",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "verify": "node scripts/verify.mjs",
+    "verify:state": "node scripts/verify.mjs state",
+    "verify:fallback": "node scripts/verify.mjs fallback",
+    "verify:live": "node scripts/verify.mjs live"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.72",

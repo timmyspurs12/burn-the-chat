@@ -32,9 +32,9 @@ Build the first complete vertical slice around a clearly marked seeded demo case
 
 ## Technical constraints
 
-Preserve the current Next.js 16 / React 19 / TypeScript / Vercel AI SDK / OpenUI scaffold. Current relevant files include `src/app/api/chat/route.ts`, `src/components/cloud-chat.tsx`, `src/app/page.tsx`, `src/lib/library.ts`, `src/lib/openui.ts`, `src/lib/tools.ts`, and `src/generated/spec.json`.
+Preserve the current Next.js 16 / React 19 / TypeScript / Vercel AI SDK / OpenUI scaffold. Current relevant files include `src/app/api/chat/route.ts`, `src/components/gridproof/` (shell, composer, workspace stage), `src/app/page.tsx`, `src/lib/library.tsx`, `src/lib/store.tsx`, `src/lib/openui.ts`, `src/lib/tools.ts`, and `src/generated/spec.json`.
 
-The existing app currently re-exports the generic intelligent UI library and uses `AgentInterface`. The existing chat route calls OpenUI Gateway and streams Vercel AI SDK UI messages. Inspect only the installed APIs and source files needed to make the design work. Use the exact installed types as authority. Preserve working streaming and storage behaviour unless you can demonstrate why a focused change is required. Do not invent renderer props, tool-provider signatures, or unsupported prompt options. Validate the current Gateway prompt-generation mode and its support for tool definitions before wiring OpenUI Query/Mutation. Keep privileged data operations server-side; validate all tool arguments; never expose `.env` values.
+The existing app currently uses a generic intelligent UI library and `AgentInterface`; it has been replaced by GridProof’s own library and a purpose-built shell. The existing chat route calls OpenUI Gateway and streams Vercel AI SDK UI messages. Inspect only the installed APIs and source files needed to make the design work. Use the exact installed types as authority. Preserve working streaming and storage behaviour unless you can demonstrate why a focused change is required. Do not invent renderer props, tool-provider signatures, or unsupported prompt options. Validate the current Gateway prompt-generation mode and its support for tool definitions before wiring OpenUI Query/Mutation. Keep privileged data operations server-side; validate all tool arguments; never expose `.env` values.
 
 ## Execution instructions
 

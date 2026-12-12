@@ -11,9 +11,7 @@ import {
 } from "ai";
 
 import { requiredEnv } from "@/lib/env";
-import { storeTurn } from "@/lib/history";
 import { resolveRequestedModel } from "@/lib/models";
-import { ownsThread } from "@/lib/openui";
 import { appTools } from "@/lib/tools";
 
 // The generated spec carries the library and its prompt options; generateSystemPrompt takes them separately.
@@ -21,16 +19,24 @@ const { promptOptions, ...library } = librarySpec;
 
 export const runtime = "nodejs";
 
-const apiKey = requiredEnv("THESYS_API_KEY");
-const openai = createOpenAI({ baseURL: "https://api.thesys.dev/v1", apiKey });
-
+// The key is read lazily per request, not at module load — so the app builds and
+// renders without a key, and the failure surfaces as an honest 503 the UI labels
+// as "model path unavailable" (deterministic fallback), never as a build break.
 export async function POST(req: Request) {
+  let openai;
+  try {
+    const apiKey = requiredEnv("THESYS_API_KEY");
+    openai = createOpenAI({ baseURL: "https://api.thesys.dev/v1", apiKey });
+  } catch {
+    return Response.json({ error: { message: "THESYS_API_KEY is not configured on this server." } }, { status: 503 });
+  }
+
   const {
     messages,
-    threadId,
     model: requestedModel,
   } = (await req.json()) as {
     messages?: UIMessage[];
+    // Accepted for compatibility with the UI client, never used for authority.
     threadId?: string;
     model?: unknown;
   };
@@ -39,13 +45,10 @@ export async function POST(req: Request) {
     return badRequest("messages must be a non-empty UIMessage[]");
   }
 
-  if (typeof threadId !== "string" || !threadId.trim()) {
-    return badRequest("threadId is required");
-  }
-
-  if (!(await ownsThread(threadId, req.signal))) {
-    return Response.json({ error: { message: "Thread not found" } }, { status: 404 });
-  }
+  // Note: the client-supplied threadId is NOT treated as an authorization credential.
+  // This app keeps conversations in-memory (no OpenUI Cloud storage plane), so no
+  // server-side conversation exists to own — the full message history in each request
+  // is what the model sees, and is preserved as-is by the client.
 
   const model = resolveRequestedModel(requestedModel);
   if (!model) {
@@ -66,15 +69,6 @@ export async function POST(req: Request) {
     stopWhen: stepCountIs(5),
     reasoning: "low",
     abortSignal: req.signal,
-    // Save the completed turn so OpenUI Cloud storage can reload the thread.
-    // Only the new user message and this turn's replies; never the replayed history.
-    onEnd: async ({ responseMessages }) => {
-      try {
-        await storeTurn(threadId, [question, ...responseMessages]);
-      } catch (error) {
-        console.error("Failed to save the turn to OpenUI Cloud:", error);
-      }
-    },
   });
 
   return createUIMessageStreamResponse({

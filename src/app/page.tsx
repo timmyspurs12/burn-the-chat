@@ -1,9 +1,7 @@
-import "@openuidev/react-ui/styles/index.css";
-
-import CloudChat from "@/components/cloud-chat";
+import GridProof from "@/components/gridproof/grid-proof";
 
 export const dynamic = "force-dynamic";
 
 export default function Page() {
-  return <CloudChat />;
+  return <GridProof />;
 }
