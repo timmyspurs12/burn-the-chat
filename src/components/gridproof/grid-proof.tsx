@@ -95,7 +95,7 @@ function ShellInner({ model, onModelChange }: { model: string; onModelChange: (m
 
       <main id="gp-main" className="gp-main" tabIndex={-1}>
         {intent ? (
-          <WorkspaceStage fallback={fallback} onRetryLive={fallback ? retryLive : undefined} modelLabel={modelLabel} />
+          <WorkspaceStage fallback={fallback} onRetryLive={fallback ? retryLive : undefined} modelLabel={modelLabel} tour={inTour} />
         ) : (
           <CaseDesk />
         )}
