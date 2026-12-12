@@ -254,6 +254,20 @@ check(
   "the app root is aria-hidden while the tour is open",
   (document.querySelector(".gp-app")?.getAttribute("aria-hidden") ?? "") === "true",
 );
+
+/* Tour banner: workspace-stage renders a neutral preview note during the tour
+ * (not the yellow offline/degraded fallback banner) and the shell wires it. */
+const stageSrc = readFileSync(path.resolve(process.cwd(), "src/components/gridproof/workspace-stage.tsx"), "utf8");
+check(
+  "the tour renders a neutral workspace-preview note, not the yellow offline banner",
+  /tour[\s\S]*gp-fallback--tour[\s\S]*Guided tour/.test(stageSrc),
+);
+check(
+  "the normal fallback banner (offline/degraded) is unchanged for non-tour sessions",
+  /Deterministic demo fallback/.test(stageSrc) && /Retry live generation/.test(stageSrc),
+);
+const shellSrc = readFileSync(path.resolve(process.cwd(), "src/components/gridproof/grid-proof.tsx"), "utf8");
+check("the shell passes the tour flag into the workspace stage", /tour=\{inTour\}/.test(shellSrc) && /const inTour = onboarding\.phase === "tour"/.test(shellSrc));
 const css = readFileSync(
   path.resolve(process.cwd(), "src/app/globals.css"),
   "utf8",
