@@ -8,6 +8,9 @@ import { NextResponse } from "next/server";
  * here — never from the request body.
  */
 export async function POST() {
+  if (!process.env.THESYS_API_KEY) {
+    return NextResponse.json({ error: { message: "THESYS_API_KEY is not configured on this server." } }, { status: 503 });
+  }
   try {
     const { token, expires_at } = await openui.createFrontendToken({ userId });
     return NextResponse.json({ token, expires_at });

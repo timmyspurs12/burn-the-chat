@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "generate:apiKey": "openui generate-api-key",
-    "generate": "openui generate src/lib/library.ts --spec --out src/generated/spec.json",
+    "generate": "openui generate src/lib/library.tsx --spec --out src/generated/spec.json",
     "predev": "npm run generate",
     "dev": "next dev",
     "build": "next build",

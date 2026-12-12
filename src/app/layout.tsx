@@ -1,16 +1,11 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
 import "./globals.css";
 
-// Variable Inter (no fixed weights), so the theme's in-between Medium (560)
-// renders as set.
-const inter = Inter({
-  subsets: ["latin"],
-});
-
+// Fonts are system stacks (no network fetch): the editorial look comes from
+// typography, not webfonts.
 export const metadata: Metadata = {
-  title: "OpenUI",
-  description: "Managed OpenUI Cloud Chat with web and image search tools",
+  title: "GridProof — electricity-complaint workbench",
+  description: "GridProof turns an electricity problem into a case file: an intake, an evidence ledger and a formal complaint draft. Sample data only.",
 };
 
 export default function RootLayout({
@@ -20,7 +15,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={inter.className}>{children}</body>
+      <body className="gp-body">{children}</body>
     </html>
   );
 }

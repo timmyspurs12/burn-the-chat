@@ -77,8 +77,8 @@ Known scaffold facts to verify against the current files before editing:
 - `@openuidev/lang-core`, `@openuidev/react-lang`, `@openuidev/react-ui`, `@openuidev/server`.
 - Vercel AI SDK and OpenAI-compatible OpenUI Gateway route.
 - Current route: `src/app/api/chat/route.ts`.
-- Current UI entry: `src/components/cloud-chat.tsx` and `src/app/page.tsx`.
-- Current generic library entry: `src/lib/library.ts`, initially re-exporting `@openuidev/intelligent-ui-library`.
+- Current UI entry: `src/components/gridproof/grid-proof.tsx` (shell) and `src/app/page.tsx`.
+- Current library entry: `src/lib/library.tsx` (GridProof's own library of 19 components; no generic intelligent-ui-library).
 - Existing tools: `src/lib/tools.ts` and `src/lib/tools/`.
 
 Use installed package types, source, and existing project code as the authority for API signatures. Do not invent props or assume a renderer/tool API from memory. Do not replace the OpenUI renderer with ordinary hardcoded React screens. Do not break the Gateway/streaming path simply to change the layout.

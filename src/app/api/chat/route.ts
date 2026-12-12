@@ -21,10 +21,18 @@ const { promptOptions, ...library } = librarySpec;
 
 export const runtime = "nodejs";
 
-const apiKey = requiredEnv("THESYS_API_KEY");
-const openai = createOpenAI({ baseURL: "https://api.thesys.dev/v1", apiKey });
-
+// The key is read lazily per request, not at module load — so the app builds and
+// renders without a key, and the failure surfaces as an honest 500 the UI labels
+// as "model path unavailable" (deterministic fallback), never as a build break.
 export async function POST(req: Request) {
+  let openai;
+  try {
+    const apiKey = requiredEnv("THESYS_API_KEY");
+    openai = createOpenAI({ baseURL: "https://api.thesys.dev/v1", apiKey });
+  } catch {
+    return Response.json({ error: { message: "THESYS_API_KEY is not configured on this server." } }, { status: 503 });
+  }
+
   const {
     messages,
     threadId,
