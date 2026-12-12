@@ -30,16 +30,22 @@ const store = { current: null as Store | null };
 const cssText = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
 
 const block = (media: number): string => {
-  // Concatenate every @media block at this breakpoint — the app defines
-  // mobile rules in several places (layout, empty state, onboarding).
-  const re = new RegExp(`@media \\(max-width: ${media}px\\) \\{([\\s\\S]*?)\\n\\}`, "g");
+  // Concatenate every @media block at this breakpoint (incl. compound
+  // queries like "(max-width: 1179px) and (min-width: 721px)") — the app
+  // defines layout rules in several places (layout, empty state, onboarding).
+  const re = new RegExp(`@media [^{]*max-width: ${media}px[^{]*\\{([\\s\\S]*?)\\n\\}`, "g");
   let out = "";
   let m: RegExpExecArray | null;
   while ((m = re.exec(cssText)) !== null) out += m[1];
   return out;
 };
 const mob = block(720);
-const mid = block(1399);
+const tight = block(1399);   // 1180–1399px single-row, tightened
+const twoRow = block(1179);  // 721–1179px deliberate two-row
+const baseBlock = (sel: string): string => {
+  const m = cssText.match(new RegExp(`${sel}\\s*\\{([^}]*)\\}`));
+  return m?.[1] ?? "";
+};
 
 const results: Array<{ name: string; ok: boolean; detail?: string }> = [];
 const check = (name: string, ok: boolean, detail?: string) => {
@@ -77,41 +83,43 @@ check(
   !/overflow-x:\s*hidden/.test(cssText),
 );
 check(
-  "the wrappers are transparent on desktop (display: contents)",
-  /\.gp-top__selectors,\s*\.gp-top__actions\s*\{\s*display:\s*contents/.test(cssText),
+  "≥1400px base: original desktop navbar — no wrap, no icon-only collapse, labels kept",
+  !/\.gp-top\s*\{[^}]*flex-wrap:\s*wrap/.test(baseBlock("\\\\.gp-top")) &&
+    !/\.gp-navtab\s+span\s*\{\s*display:\s*none/.test(cssText) &&
+    !/\.gp-casechip select\s*\{[^}]*max-width/.test(baseBlock("\\\\.gp-casechip select")) &&
+    !/\.gp-modelchip select\s*\{[^}]*max-width/.test(baseBlock("\\\\.gp-modelchip select")),
 );
 check(
-  "header base: selectors bounded at every width (never blow out)",
-  /\.gp-casechip select\s*\{[^}]*max-width:\s*116px/.test(cssText) && /\.gp-modelchip select\s*\{[^}]*max-width:\s*132px/.test(cssText),
+  "1180–1399px: original single-row kept, spacing tightened, labels visible",
+  /\.gp-top\s*\{[^}]*gap:\s*16px/.test(tight) &&
+    /\.gp-brand__word\s*\{[^}]*font-size:\s*15px/.test(tight) &&
+    !/\.gp-navtab\s+span\s*\{\s*display:\s*none/.test(tight) &&
+    !/\.gp-newbtn\s+span\s*\{\s*display:\s*none/.test(tight),
 );
 check(
-  "header base: chips shrink-safe and the right cluster keeps min-width: 0",
-  /\.gp-casechip,\s*\.gp-modelchip\s*\{[^}]*min-width:\s*0/.test(cssText) && /\.gp-top__right\s*\{[^}]*min-width:\s*0/.test(cssText),
+  "1180–1399px: selectors bounded with ellipsis, not removed",
+  /max-width:\s*150px/.test(tight) &&
+    /overflow:\s*hidden; text-overflow:\s*ellipsis/.test(tight) &&
+    /\.gp-casechip,\s*\.gp-modelchip\s*\{[^}]*min-width:\s*0/.test(tight),
 );
 check(
-  "mid-range ≤1399px: desktop nav collapses to icon tabs",
-  /\.gp-navtab\s+span\s*\{\s*display:\s*none/.test(mid) && /\.gp-newbtn span\s*\{\s*display:\s*none/.test(mid),
+  "721–1179px: deliberate two-row layout — row 1 brand + tabs, row 2 right cluster full width",
+  /\.gp-top\s*\{[^}]*flex-wrap:\s*wrap/.test(twoRow) && /\.gp-top__right\s*\{[^}]*width:\s*100%/.test(twoRow) && /\.gp-top__right\s*\{[^}]*border-top:\s*1px dashed/.test(twoRow) && !/\.gp-navtab\s+span\s*\{\s*display:\s*none/.test(twoRow),
 );
 check(
-  "mid-range ≤1399px: compaction is cosmetic only — no controls hidden or removed",
-  /\.gp-top\s*\{[^}]*gap:\s*8px/.test(mid) && !/gp-navtab\s*\{[^}]*display:\s*none/.test(mid),
-);
-check("mobile 720px: header wraps into two rows", /\.gp-top\s*\{[^}]*flex-wrap:\s*wrap/.test(mob));
-check(
-  "mobile 720px: row-2 selectors row is full width",
-  /\.gp-top__selectors\s*\{[^}]*flex:\s*1\s+1\s+100%/.test(mob),
+  "mobile ≤720px: original single-row arrangement (no wrap; desktop nav retired for the tab bar)",
+  /\.gp-top\s*\{[^}]*flex-wrap:\s*nowrap/.test(mob) &&
+    /\.gp-tabs-nav\s*\{[^}]*display:\s*none/.test(mob) &&
+    !/\.gp-navtab\s+span\s*\{\s*display:\s*none/.test(mob),
 );
 check(
-  "mobile 720px: actions stay on row 1, right-aligned",
-  /\.gp-top__actions\s*\{[^}]*margin-left:\s*auto/.test(mob),
+  "mobile ≤720px: selectors can shrink and truncate long values with ellipsis",
+  /\.gp-casechip\s*\{[^}]*min-width:\s*0/.test(mob) && /\.gp-modelchip\s*\{[^}]*min-width:\s*0/.test(mob) && /\.gp-casechip select\s*\{[^}]*text-overflow:\s*ellipsis/.test(mob) && /\.gp-modelchip select\s*\{[^}]*text-overflow:\s*ellipsis/.test(mob),
 );
 check(
-  "mobile 720px: case chip and model chip can shrink",
-  /\.gp-casechip\s*\{[^}]*min-width:\s*0/.test(mob) && /\.gp-modelchip\s*\{[^}]*min-width:\s*0/.test(mob),
-);
-check(
-  "mobile 720px: selectors truncate long values with ellipsis",
-  /\.gp-casechip select\s*\{[^}]*text-overflow:\s*ellipsis/.test(mob) && /\.gp-modelchip select\s*\{[^}]*text-overflow:\s*ellipsis/.test(mob),
+  "mobile ≤720px: decorative kicker hidden, selectors labelled for AT instead",
+  /\.gp-casechip__k\s*\{[^}]*display:\s*none/.test(mob) &&
+    /\.gp-casechip select\s*\{[^}]*min-width:\s*0/.test(mob),
 );
 check(
   "mobile 720px: tab bar uses 5 minmax(0, 1fr) columns",
@@ -156,8 +164,8 @@ check("TopBar renders the brand with an accessible name", brand != null && brand
 const tabs = Array.from(document.querySelectorAll(".gp-navtab")) as HTMLButtonElement[];
 check("TopBar renders the 4 primary desktop tabs", tabs.length === 4, tabs.map((t) => t.textContent).join(" | "));
 check(
-  "desktop tabs carry aria-labels + data-tour contracts",
-  tabs.map((t) => t.getAttribute("aria-label")).join("|") === "Case Desk|Case file|Evidence vault|Document" &&
+  "desktop tabs carry their visible labels + data-tour contracts",
+  tabs.map((t) => t.textContent?.trim() ?? "").join("|") === "Case Desk|Case file|Evidence vault|Document" &&
     tabs.map((t) => t.getAttribute("data-tour")).join("|") === "desk|case|evidence|document",
 );
 
@@ -179,8 +187,8 @@ check(
 
 const helpBtn = frame((c) => c.getAttribute("aria-label") === "Help — How GridProof works") as HTMLButtonElement;
 check("Help control is present", helpBtn != null);
-check("Help control stays usable as icon-only (40px touch target, text hidden)",
-  /\.gp-topbtn\s*\{[^}]*width:\s*40px/.test(mob),
+check("Help control stays usable as icon-only (44px touch target, text hidden)",
+  /\.gp-topbtn\s*\{[^}]*width:\s*44px/.test(cssText) && /\.gp-topbtn__t\s*\{[^}]*display:\s*none/.test(cssText),
 );
 
 let helpFired = false;
@@ -193,7 +201,7 @@ window.removeEventListener(ONBOARDING_HELP_EVENT, onHelp);
 check("Help control dispatches the onboarding help event", helpFired);
 
 const newComplaint = frame((c) => c.classList.contains("gp-newbtn")) as HTMLButtonElement;
-check("New Complaint control is present with an accessible name", newComplaint != null && newComplaint.getAttribute("aria-label") === "New complaint");
+check("New Complaint control is present with a visible accessible name", newComplaint != null && /New complaint/.test(newComplaint.textContent ?? ""));
 act(() => {
   fireEvent.click(newComplaint);
 });

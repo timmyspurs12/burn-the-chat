@@ -139,9 +139,7 @@ button:disabled { cursor: not-allowed; }
   /* folder tab: merges into the border below */
   margin-bottom: -12px; padding-bottom: 12px; height: auto; align-self: flex-end;
 }
-.gp-top__right { margin-left: auto; display: flex; align-items: center; gap: var(--s3); min-width: 0; }
-.gp-top__selectors, .gp-top__actions { display: contents; }
-.gp-casechip, .gp-modelchip { min-width: 0; flex: 0 1 auto; }
+.gp-top__right { margin-left: auto; display: flex; align-items: center; gap: var(--s3); }
 .gp-casechip {
   display: grid; gap: 0; padding: 3px 10px 4px; border: 2px solid var(--cream); border-radius: var(--r-1);
   background: var(--surface); position: relative; border-left-width: 8px;
@@ -155,7 +153,6 @@ button:disabled { cursor: not-allowed; }
 .gp-casechip select {
   appearance: none; background: transparent; border: 0; font-family: var(--mono); font-size: 13px; font-weight: 600;
   color: var(--text); padding: 0 18px 0 0; cursor: pointer; min-height: 24px;
-  max-width: 116px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   background-image: linear-gradient(45deg, transparent 50%, var(--text) 50%), linear-gradient(135deg, var(--text) 50%, transparent 50%);
   background-position: calc(100% - 7px) 55%, calc(100% - 2px) 55%; background-size: 5px 5px; background-repeat: no-repeat;
 }
@@ -740,22 +737,37 @@ button:disabled { cursor: not-allowed; }
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 }
 
-/* ------------------------ header: compact desktop --------------------------- */
-/* Below 1400px the header compacts (icon-only nav + new-complaint button,
-   tightened gaps) so the brand, nav and selectors can never overstretch.
-   Full-width desktop treatment starts at 1400px. */
-@media (max-width: 1399px) {
-  .gp-top { gap: 8px; padding: 8px 16px; }
-  .gp-brand__word { font-size: 14px; letter-spacing: .12em; }
-  .gp-navtab { gap: 0; padding: 0 10px; font-size: 13px; }
-  .gp-navtab span { display: none; }
-  .gp-casechip__k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .gp-casechip select { font-size: 12px; }
-  .gp-modelchip select { font-size: 11.5px; }
-  .gp-newbtn span { display: none; }
-  .gp-newbtn { padding: 0; width: 44px; min-width: 44px; min-height: 40px; }
-  .gp-topbtn { flex: none; padding: 0 10px; }
-  .gp-top__right { gap: 8px; }
+/* ---------------------- header: desktop ----------------------
+   ≥1400px keeps the original desktop navbar untouched. In 1180–1399 the
+   original single-row navbar is kept with only spacing and selector-width
+   tightening; all labels stay visible. In 721–1179 the header reflows onto
+   two rows (brand + tabs on row 1, selectors + Help + New Complaint on row 2) —
+   labels stay visible there too. No labels are hidden in either band. */
+@media (max-width: 1399px) and (min-width: 1180px) {
+  .gp-top { gap: 16px; padding: 10px 20px; }
+  .gp-brand__word { font-size: 15px; }
+  .gp-navtab { padding: 0 12px; font-size: 14px; }
+  .gp-tabs-nav { margin-left: var(--s3); }
+  .gp-casechip select, .gp-modelchip select {
+    max-width: 150px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .gp-casechip, .gp-modelchip { min-width: 0; flex: 0 1 auto; }
+  .gp-top__right { gap: 10px; }
+}
+
+@media (max-width: 1179px) and (min-width: 721px) {
+  .gp-top { flex-wrap: wrap; gap: 10px 12px; row-gap: 8px; padding: 8px 18px 10px; }
+  .gp-brand { flex: none; }
+  .gp-brand__word { font-size: 15px; }
+  .gp-tabs-nav { margin-left: var(--s3); min-width: 0; }
+  .gp-navtab { padding: 0 12px; font-size: 14px; white-space: nowrap; }
+  .gp-top__right { margin-left: 0; width: 100%; gap: 10px; padding-top: 8px; border-top: 1px dashed var(--line-dark); flex-wrap: wrap; }
+  .gp-casechip { flex: 1 1 0; min-width: 0; }
+  .gp-casechip select { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gp-modelchip { flex: 1 1 0; min-width: 0; }
+  .gp-modelchip select { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gp-topbtn { flex: none; }
+  .gp-newbtn { flex: none; }
 }
 
 /* ------------------------------- TABLET ----------------------------------- */
@@ -787,20 +799,20 @@ button:disabled { cursor: not-allowed; }
 /* -------------------------------- MOBILE ---------------------------------- */
 @media (max-width: 720px) {
   body { font-size: 16px; }
-  /* two-row header: brand + actions on row 1, selectors on row 2 */
-  .gp-top { flex-wrap: wrap; row-gap: 8px; padding: 8px 12px 10px; gap: 8px 10px; }
+  /* Single-row mobile header: original arrangement (brand | active case |
+     model | Help | New Complaint) — selectors shrink and truncate instead of
+     pushing the row past the viewport. */
+  .gp-top { flex-wrap: nowrap; gap: 8px; padding: 8px 10px; align-items: center; }
   .gp-tabs-nav { display: none; }
-  .gp-brand { flex: none; }
-  .gp-brand__word { font-size: 14px; letter-spacing: .12em; }
-  .gp-top__right { display: contents; margin-left: 0; }
-  .gp-top__actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; order: 2; margin-left: auto; }
-  .gp-top__selectors { display: flex; flex: 1 1 100%; min-width: 0; align-items: stretch; gap: 8px; order: 3; }
-  .gp-casechip { flex: 1 1 0; min-width: 0; padding: 3px 9px 4px; border-left-width: 6px; }
-  .gp-casechip__k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .gp-casechip select { width: 100%; max-width: 100%; min-width: 0; min-height: 26px; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; padding-right: 16px; }
-  .gp-modelchip { flex: 1 1 0; min-width: 0; padding: 4px 8px 4px 12px; }
-  .gp-modelchip select { width: 100%; max-width: 100%; min-width: 0; min-height: 30px; font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; padding-right: 16px; }
+  .gp-brand { flex: none; min-width: 0; }
+  .gp-brand__word { font-size: 13px; letter-spacing: .1em; white-space: nowrap; }
+  .gp-casechip { display: flex; flex: 1 1 0; min-width: 0; padding: 2px 8px 3px; border-left-width: 6px; align-items: center; }
+  .gp-casechip__k { display: none; }
+  .gp-casechip select { width: 100%; min-width: 0; min-height: 30px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 16px; }
+  .gp-modelchip { flex: 1 1 0; min-width: 0; padding: 3px 8px 3px 12px; }
+  .gp-modelchip select { width: 100%; max-width: 100%; min-width: 0; min-height: 30px; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 16px; }
   .gp-newbtn { flex: none; padding: 0; width: 44px; min-width: 44px; }
+  .gp-newbtn span { display: none; }
   .gp-main { padding: 20px 14px 190px; }
   .gp-tabbar {
     display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); min-width: 0; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
@@ -897,6 +909,21 @@ button:disabled { cursor: not-allowed; }
   .gp-tabbar__label { font-size: 9.5px; letter-spacing: 0; }
 }
 
+/* Narrower phones — the single-row header goes compact but usable: logo stays
+   visible at a smaller size, selectors truncate harder, touch targets unchanged. */
+@media (max-width: 430px) {
+  .gp-top { gap: 6px; padding: 8px 8px; }
+  .gp-brand__word { font-size: 11px; letter-spacing: .08em; }
+  .gp-casechip select { font-size: 11.5px; }
+  .gp-modelchip select { font-size: 11px; }
+}
+@media (max-width: 359px) {
+  .gp-top { gap: 5px; padding: 7px 8px 7px; }
+  .gp-brand__word { font-size: 10px; letter-spacing: .06em; }
+  .gp-casechip select { font-size: 11px; }
+  .gp-modelchip select { font-size: 10.5px; }
+}
+
 /* --------------------------------- print ---------------------------------- */
 @media print {
   html, body { background: #fff !important; }
@@ -926,7 +953,7 @@ button:disabled { cursor: not-allowed; }
 .gp-fallback .gp-btn { justify-self: start; min-height: 36px; padding: 0 12px; font-size: 13px; background: var(--yellow); box-shadow: 2px 2px 0 var(--ink); }
 
 .gp-modelchip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; background: var(--surface); border: 2px solid var(--cream); border-radius: var(--r-1); color: var(--text); font-family: var(--mono); font-size: 12px; }
-.gp-modelchip select { appearance: none; background: transparent; border: 0; color: var(--text); font-family: var(--mono); font-size: 12px; font-weight: 600; min-height: 28px; padding-right: 18px; cursor: pointer; max-width: 132px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.gp-modelchip select { appearance: none; background: transparent; border: 0; color: var(--text); font-family: var(--mono); font-size: 12px; font-weight: 600; min-height: 28px; padding-right: 18px; cursor: pointer;
   background-image: linear-gradient(45deg, transparent 50%, var(--text) 50%), linear-gradient(135deg, var(--text) 50%, transparent 50%);
   background-position: calc(100% - 7px) 50%, calc(100% - 2px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
 .gp-modelchip select option { background: var(--surface); color: var(--text); }
@@ -1030,7 +1057,7 @@ button:disabled { cursor: not-allowed; }
 .gp-topbtn:hover { color: var(--text); border-color: var(--cream); background: var(--surface-2); }
 
 @media (max-width: 720px) {
-  .gp-topbtn { padding: 0; width: 40px; justify-content: center; }
+  .gp-topbtn { padding: 0; width: 44px; min-width: 44px; min-height: 44px; justify-content: center; }
   .gp-topbtn__t { display: none; }
   .gp-wm__actions .gp-btn, .gp-dlg__btns .gp-btn { flex: 1 1 auto; justify-content: center; padding-left: 10px; padding-right: 10px; }
   .gp-wm__actions { flex-direction: column; }
