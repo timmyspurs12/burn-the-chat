@@ -36,10 +36,15 @@ export function WorkspaceStage({
   fallback,
   onRetryLive,
   modelLabel,
+  tour = false,
 }: {
   fallback: FallbackMeta | null;
   onRetryLive?: () => void;
   modelLabel?: string;
+  /** True while the guided tour is driving the stage. The tour never invokes
+   * the model — it renders the same deterministic composer with a neutral,
+   * honest "tour preview" note instead of the offline/degraded banner. */
+  tour?: boolean;
 }) {
   const { intent, active } = useGrid();
   const messages = useThread((s) => s.messages);
@@ -87,14 +92,26 @@ export function WorkspaceStage({
           </span>
         </div>
         <div className="gp-trail__meta">
-          <span className={`gp-trail__mode ${fallback ? "gp-trail__mode--fallback" : "gp-trail__mode--live"}`} role="status" aria-live="polite">
+          <span className={`gp-trail__mode ${fallback ? (tour ? "gp-trail__mode--tour" : "gp-trail__mode--fallback") : "gp-trail__mode--live"}`} role="status" aria-live="polite">
             <i aria-hidden="true" />
-            {fallback ? "Deterministic fallback — not a live model" : isStreaming ? "Live model · streaming" : `Live · ${modelLabel ?? "model"}`}
+            {fallback
+              ? tour
+                ? "Guided tour · demo preview"
+                : "Deterministic fallback — not a live model"
+              : isStreaming
+                ? "Live model · streaming"
+                : `Live · ${modelLabel ?? "model"}`}
           </span>
         </div>
       </div>
 
-      {fallback && (
+      {fallback && tour && (
+        <div className="gp-fallback gp-fallback--tour" role="note">
+          <b>Guided tour — workspace preview</b>
+          <p>The tour walks through the real workspaces. This preview was composed deterministically — no model was asked to generate it, and nothing is submitted, sent or saved.</p>
+        </div>
+      )}
+      {fallback && !tour && (
         <div className="gp-fallback" role="note">
           <b>Deterministic demo fallback</b>
           <p>The live model path is unavailable in this browser session (missing key, cloud unreachable, or an error). This workspace was composed without a model, from your own words, by the deterministic composer — it is a clearly-labelled demo fallback, not live generation. Every control still reads the live case record.</p>
