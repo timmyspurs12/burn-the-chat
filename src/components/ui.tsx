@@ -85,6 +85,13 @@ const P: Record<string, ReactNode> = {
   code: <path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 5l-4 14" />,
   spark: <path d="M12 3v6M12 15v6M3 12h6M15 12h6" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  help: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.3 9.3q.3-2.1 2.9-2.1 1.9 0 1.9 2.1 0 1.8-2 2.4-.7.3-.7 1.5" />
+      <path d="M12 17.2h.01" strokeWidth="2.6" />
+    </>
+  ),
 };
 
 export function Icon({ name, size = 18, className }: { name: keyof typeof P | string; size?: number; className?: string }) {

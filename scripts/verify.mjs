@@ -13,6 +13,16 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const esbuild = join(root, "node_modules/.bin/esbuild");
 
 const requested = process.argv[2]; // state | fallback | live | security | intake-issue
+const componentExtras = [
+  "--external:jsdom",
+  "--external:react",
+  "--external:react-dom",
+  "--external:react-dom/client",
+  "--external:react/jsx-runtime",
+  "--external:react/jsx-dev-runtime",
+  "--external:@testing-library/*",
+];
+
 const TESTS = {
   state:        { ext: "ts",  extras: [] },
   fallback:     { ext: "ts",  extras: [] },
@@ -23,15 +33,11 @@ const TESTS = {
   // externalizes @vercel/* and @openuidev/* for the same reason.
   "intake-issue": {
     ext: "tsx",
-    extras: [
-      "--external:jsdom",
-      "--external:react",
-      "--external:react-dom",
-      "--external:react-dom/client",
-      "--external:react/jsx-runtime",
-      "--external:react/jsx-dev-runtime",
-      "--external:@testing-library/*",
-    ],
+    extras: componentExtras,
+  },
+  "onboarding": {
+    ext: "tsx",
+    extras: componentExtras,
   },
 };
 const names = Object.keys(TESTS);
