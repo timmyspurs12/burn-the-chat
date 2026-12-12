@@ -89,23 +89,28 @@ Eve `agent/tools/` folder wrap it.
 
 ## Conversation storage
 
-The browser creates and reads conversations through `useOpenuiCloudStorage()`
-with a short-lived token from `/api/frontend-token`. The chat route checks the
-thread is this user's, then loads its earlier turns with
-`openui.langgraph.conversations.items.list` from `@openuidev/server`: only the
-browser's last message, the new question, is used. The LangGraph `afterAgent`
-middleware saves the complete new turn with `items.create` once after a
-successful run: user message, assistant messages, tool calls, and tool results.
-Persistence finishes before the stream ends; failed or stopped runs are not
-persisted.
+This app uses an **in-memory, session-local** conversation model:
 
-The model route sends the loaded history to stateless Chat Completions. The
-browser storage adapter does not write messages, so turns are not saved twice.
-Vercel AI SDK and Eve use their own generation paths; this LangGraph persistence
-hook does not apply to those overlays.
+- `ChatProvider` is created without a storage adapter, so conversations live in
+  memory only. No OpenUI Cloud conversation is created, and no Cloud history is
+  read or written — `/api/chat` treats the client-supplied `threadId` as
+  diagnostic metadata, never as an authorization credential.
+- The full message history is preserved and sent with each chat request.
+- Genuine OpenUI Gateway streaming is unchanged: the route builds the system
+  prompt from the checked-in library spec, calls `streamText({ model:
+  openai.chat(model), ... })` against `https://api.thesys.dev/v1`, and returns a
+  UI-message stream that `@openuidev/react-headless` parses and the
+  `<Renderer />` renders.
+- Without a configured `THESYS_API_KEY` the route returns `503` honestly, and
+  the UI composes the same workspace deterministically and **labels it**
+  "Deterministic demo fallback" — it is never presented as live generation.
+- Case data is stored in this browser's localStorage (`gridproof.v1`); evidence
+  file bytes are stored in this browser's IndexedDB (`gridproof-files`,
+  `lib/files.ts`). Nothing is sent to any server; there is no persistence plane.
 
-Add a LangGraph checkpointer only for graph-specific durable state, interrupts,
-or resumable runs.
+To add real persistence, build a `ChatStorage` for `ChatProvider` (e.g. the
+OpenUI Cloud storage) and update the chat route to check ownership and save the
+turn — do not leave a hybrid (in-memory client + Cloud-owned route).
 
 ## Switching Models
 
@@ -135,3 +140,39 @@ To learn more about OpenUI, take a look at the following resources:
 
 - [OpenUI Documentation](https://openui.com/docs) - learn about OpenUI features and API.
 - [OpenUI GitHub repository](https://github.com/thesysdev/openui) - your feedback and contributions are welcome!
+
+## Verification
+
+```bash
+npm run typecheck   # TypeScript
+npm run lint        # eslint (0 errors expected; img warnings are pre-existing)
+npm run build       # Next.js production build
+npm run verify      # state + fallback + live-path checks (Node, no browser)
+```
+
+- `verify:state` — creating a case feeds the desk, evidence add/review, case
+  edits write chronology, document edits reset review approval, localStorage
+  round trip.
+- `verify:fallback` — every deterministic-fallback composition parses through
+  the real OpenUI parser; intake draft seeding is verified.
+- `verify:live` — system prompt carries the library; checked-in spec is the 19-
+  component library; and (with `VERIFY_BASE=<your dev server>`) `/api/chat` does
+  not reject locally-generated thread ids as missing Cloud conversations.
+
+The full live path (model streams OpenUI Lang, the app identifies the source as
+live, no fallback is substituted) requires a configured `THESYS_API_KEY` and a
+browser session. Exact acceptance procedure:
+
+1. `cp .env.example .env.local` (or add your `THESYS_API_KEY`) — never commit it.
+2. `npm run dev` — opens `localhost:3000`.
+3. In a browser: describe a new complaint in the hero (e.g. "My shop has had no
+   electricity since yesterday"). The stage label must read "Live model ·
+   streaming" / "Live · <model>", never "Deterministic demo fallback".
+4. "What evidence am I missing?" — choose the evidence vault, add a file, accept
+   it in the ledger. Refresh the page: the case must survive.
+5. In the document studio, review the draft, then edit an incident detail — the
+   review approval must reset (the document cannot be treated as reviewed).
+
+Without `VERIFY_BASE`/`THESYS_API_KEY` the live-API check reports the honest
+503 (the fallback is then the expected, labelled behavior). Without a browser,
+layout/visual QA is not performed.

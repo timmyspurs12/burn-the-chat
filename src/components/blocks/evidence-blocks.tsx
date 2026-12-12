@@ -16,6 +16,7 @@ import {
 import type { Case, Evidence, EvidenceType, ReviewStatus } from "@/lib/types";
 import { EV_ICON, EvidenceMeter, Icon, Kicker, Panel, ReviewBadge, SLOT_LABEL, SampleTag } from "../ui";
 import { NoCase } from "./case-blocks";
+import { saveEvidenceFile, loadEvidenceFile } from "@/lib/files";
 
 const isFresh = (e: Evidence) => Date.now() - new Date(e.addedAt).getTime() < 5000;
 
@@ -38,6 +39,8 @@ export function AddForm({
   const [file, setFile] = useState<File | null>(null);
   const [sample, setSample] = useState(false);
   const [tried, setTried] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [storing, setStoring] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const t = fixed ?? type;
   const invalid = title.trim().length < 3;
@@ -61,10 +64,11 @@ export function AddForm({
     document: "Sample supporting document",
   };
 
-  const submit = () => {
+  const submit = async () => {
     setTried(true);
-    if (invalid) return;
-    api.addEvidence(c.ref, {
+    setFileError(null);
+    if (invalid || storing) return;
+    const newId = api.addEvidence(c.ref, {
       type: t,
       title: title.trim(),
       source: file ? `File: ${file.name}` : sample ? "Sample file, not a real document" : "Described by you, no file attached",
@@ -72,6 +76,26 @@ export function AddForm({
       fileSize: file?.size,
       sample,
     });
+    if (file && newId) {
+      setStoring(true);
+      try {
+        await saveEvidenceFile(newId, file);
+        api.attachFile(c.ref, newId);
+      } catch {
+        setStoring(false);
+        // Keep the form open: the record was added but the bytes are NOT stored,
+        // so the user must know before closing the form.
+        setTitle("");
+        setFile(null);
+        setTried(false);
+        setFileError(
+          "The file could not be stored in this browser (storage blocked or full). The record is added as metadata only — the file bytes are not saved.",
+        );
+        return;
+      } finally {
+        setStoring(false);
+      }
+    }
     setTitle("");
     setFile(null);
     setSample(false);
@@ -155,10 +179,20 @@ export function AddForm({
           </button>
         )}
       </div>
-      <p className="gp-fine">Files stay in this browser. Linked to incident {fmtDate(c.incidentDate)}, {ISSUES[c.issue].short.toLowerCase()}.</p>
+      <p className="gp-fine">
+        {file
+          ? "The file is stored in this browser only, linked to incident "
+          : "Files stay in this browser"}
+        {". Linked to incident "}<span className="gp-mono">{fmtDate(c.incidentDate)}</span>, {ISSUES[c.issue].short.toLowerCase()}.
+      </p>
+      {fileError && (
+        <p className="gp-err" role="alert">
+          {fileError}
+        </p>
+      )}
       <div className="gp-actions">
-        <button className="gp-btn gp-btn--primary gp-btn--sm">
-          <Icon name="plus" size={14} /> Add to evidence ledger
+        <button className="gp-btn gp-btn--primary gp-btn--sm" disabled={storing}>
+          <Icon name="plus" size={14} /> {storing ? "Storing…" : "Add to evidence ledger"}
         </button>
         {onDone && (
           <button type="button" className="gp-btn gp-btn--ghost gp-btn--sm" onClick={onDone}>
@@ -182,6 +216,53 @@ export function AddEvidence({ preset }: { preset?: EvidenceType | null }) {
         </p>
       )}
     </Panel>
+  );
+}
+
+/* ------------------------------ file preview ------------------------------- */
+
+function FilePreview({ e }: { e: Evidence }) {
+  const [preview, setPreview] = useState<{ url: string; image: boolean; name: string } | "missing" | null>(null);
+  const urlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!e.hasFile) return;
+    let cancelled = false;
+    void loadEvidenceFile(e.id).then((file) => {
+      if (cancelled) return;
+      if (!file) {
+        setPreview("missing");
+        return;
+      }
+      const url = URL.createObjectURL(file.blob);
+      urlRef.current = url;
+      setPreview({ url, image: file.type.startsWith("image/"), name: file.name });
+    }).catch(() => {
+      if (!cancelled) setPreview("missing");
+    });
+    return () => {
+      cancelled = true;
+      if (urlRef.current) {
+        URL.revokeObjectURL(urlRef.current);
+        urlRef.current = null;
+      }
+    };
+  }, [e.id, e.hasFile]);
+
+  if (!e.hasFile) return null;
+  if (preview === null) return <p className="gp-fine gp-mono">Loading stored file…</p>;
+  if (preview === "missing")
+    return (
+      <p className="gp-fine">
+        File bytes unavailable — storage may have been cleared, or this record predates file storage. Metadata only: {e.fileName ?? "no file"}.
+      </p>
+    );
+  if (preview.image)
+    return <img src={preview.url} alt={`Preview of ${preview.name}`} className="gp-filedrop__thumb gp-filedrop__thumb--large" />;
+  return (
+    <a className="gp-btn gp-btn--secondary gp-btn--sm" href={preview.url} download={preview.name}>
+      <Icon name="clip" size={14} /> Download {preview.name}
+    </a>
   );
 }
 
@@ -237,6 +318,42 @@ export function EvidenceLedger({ layout }: { layout?: "ledger" | "vault" }) {
   return layout === "vault" ? <Vault c={c} /> : <Ledger c={c} />;
 }
 
+function LedgerFileLink({ e }: { e: Evidence }) {
+  const [state, setState] = useState<
+    | { kind: "idle" }
+    | { kind: "missing" }
+    | { kind: "ready"; url: string; name: string }
+  >({ kind: "idle" });
+
+  useEffect(() => {
+    if (state.kind !== "ready") return;
+    return () => URL.revokeObjectURL(state.url);
+  }, [state]);
+
+  const open = async () => {
+    if (state.kind !== "idle") return;
+    const file = await loadEvidenceFile(e.id);
+    if (!file) {
+      setState({ kind: "missing" });
+      return;
+    }
+    setState({ kind: "ready", url: URL.createObjectURL(file.blob), name: file.name });
+  };
+
+  if (state.kind === "missing") return <span className="gp-fine gp-mono">file bytes unavailable</span>;
+  if (state.kind === "ready")
+    return (
+      <a className="gp-link gp-mono" href={state.url} target="_blank" rel="noreferrer" download={state.name} onClick={(ev) => ev.stopPropagation()}>
+        view/download file
+      </a>
+    );
+  return (
+    <button type="button" className="gp-link gp-mono" style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }} onClick={(ev) => { ev.stopPropagation(); void open(); }}>
+      view file
+    </button>
+  );
+}
+
 function Ledger({ c }: { c: Case }) {
   const rows = [...c.evidence].sort((a, b) => a.id.localeCompare(b.id));
   const live = rows.filter((r) => r.status !== "removed").length;
@@ -266,6 +383,7 @@ function Ledger({ c }: { c: Case }) {
                 <p className="gp-ledger__title">{e.title}</p>
                 <p className="gp-ledger__src">
                   {e.source} · added {fmtDate(e.addedAt)}
+                  {e.hasFile && <> · <LedgerFileLink e={e} /></>}
                 </p>
               </div>
               <ReviewBadge status={e.status} />
@@ -381,6 +499,14 @@ function Slip({
                 {e.fileName ? `${e.fileName}${e.fileSize ? ` · ${fmtSize(e.fileSize)}` : ""}` : "No file attached"}
               </dd>
             </div>
+            {e.hasFile && (
+              <div className="gp-slip__file">
+                <dt>Stored in this browser</dt>
+                <dd>
+                  <FilePreview e={e} />
+                </dd>
+              </div>
+            )}
             <div>
               <dt>Associated incident</dt>
               <dd>

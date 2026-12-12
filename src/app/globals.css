@@ -894,3 +894,7 @@ button:disabled { cursor: not-allowed; }
   background: var(--surface);
 }
 .gp-stage__empty .gp-mono { font-size: 12.5px; color: var(--text-mute); letter-spacing: .1em; text-transform: uppercase; }
+
+/* evidence slips: stored-file preview */
+.gp-slip__file dt { font-size: 10px; font-family: var(--mono); text-transform: uppercase; letter-spacing: .14em; color: var(--text-mute); }
+.gp-filedrop__thumb--large { max-height: 180px; width: auto; border: 2px solid var(--line-dark); border-radius: var(--r-1); object-fit: contain; background: var(--surface-2); }

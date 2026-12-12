@@ -1,21 +1,9 @@
-import { OpenUIApiError, OpenUIClient } from "@openuidev/server";
-import { envOr } from "./env";
+import { OpenUIClient } from "@openuidev/server";
 
 /**
- * The one local user: there's no sign-in. For multi-user apps, use the signed-in user's id from
- * your server-side session here, never one from the request.
+ * The OpenUI Gateway client for server-side tool routes (e.g. the agent's
+ * gateway search tools). Reads THESYS_API_KEY server-side; APP_ID separates this
+ * app's resources from other apps on the same key. No conversations are stored or
+ * owned anywhere in this app — see src/app/api/chat/route.ts.
  */
-export const userId = envOr("DEMO_USER_ID", "demo-user");
-
-/** Reads THESYS_API_KEY. APP_ID keeps this app's threads apart from other apps on the same key. */
 export const openui = new OpenUIClient({ appId: process.env.APP_ID || undefined });
-
-/** Whether the thread is this user's. The id comes from the browser, so check before using it. */
-export async function ownsThread(threadId: string, signal?: AbortSignal): Promise<boolean> {
-  try {
-    return (await openui.conversations.get(threadId, { signal })).userId === userId;
-  } catch (error) {
-    if (error instanceof OpenUIApiError && error.status === 404) return false;
-    throw error;
-  }
-}

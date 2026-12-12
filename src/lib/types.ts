@@ -25,6 +25,8 @@ export interface Evidence {
   status: ReviewStatus;
   fileName?: string;
   fileSize?: number;
+  /** True when the file bytes are held in this browser's IndexedDB (see lib/files.ts). */
+  hasFile?: boolean;
   clarifyNote?: string;
   sample?: boolean;
 }
