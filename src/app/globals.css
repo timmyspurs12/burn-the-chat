@@ -69,7 +69,6 @@ body {
   font-size: 16px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
 }
 h1, h2, h3, h4, p, ul, ol, dl, dd, blockquote, figure { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
@@ -636,8 +635,8 @@ button:disabled { cursor: not-allowed; }
 /* -------------------------------- desk ------------------------------------ */
 .gp-desk { display: grid; gap: var(--s7); }
 .gp-desk__hero { position: relative; padding: var(--s6) 0 var(--s4); isolation: isolate; }
-.gp-desk__blob { position: absolute; z-index: -1; right: -6%; top: -40px; width: min(52vw, 640px); aspect-ratio: 1.1; background: var(--lime); opacity: .14; border-radius: 63% 37% 54% 46% / 55% 48% 52% 45%; transform: rotate(-12deg); }
-.gp-desk__dots { position: absolute; z-index: -1; right: 0; top: 0; width: 420px; height: 300px; background-image: radial-gradient(circle, rgba(243,239,228,.28) 1.4px, transparent 1.8px); background-size: 11px 11px; -webkit-mask-image: radial-gradient(ellipse at 100% 0, #000 0, transparent 70%); mask-image: radial-gradient(ellipse at 100% 0, #000 0, transparent 70%); }
+.gp-desk__blob { position: absolute; z-index: -1; right: 0; top: -40px; width: min(52vw, 640px); aspect-ratio: 1.1; background: var(--lime); opacity: .14; border-radius: 63% 37% 54% 46% / 55% 48% 52% 45%; transform: rotate(-12deg); }
+.gp-desk__dots { position: absolute; z-index: -1; right: 0; top: 0; width: min(420px, 100%); height: 300px; background-image: radial-gradient(circle, rgba(243,239,228,.28) 1.4px, transparent 1.8px); background-size: 11px 11px; -webkit-mask-image: radial-gradient(ellipse at 100% 0, #000 0, transparent 70%); mask-image: radial-gradient(ellipse at 100% 0, #000 0, transparent 70%); }
 .gp-desk__date { color: var(--lime); display: flex; gap: 6px; }
 .gp-desk__date .gp-mono { color: var(--text-mute); text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
 .gp-desk__h { font-size: clamp(44px, 7.4vw, 108px); font-weight: 800; line-height: .92; letter-spacing: -0.045em; margin: 10px 0 20px; max-width: 13ch; }
@@ -738,6 +737,39 @@ button:disabled { cursor: not-allowed; }
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 }
 
+/* ---------------------- header: desktop ----------------------
+   ≥1400px keeps the original desktop navbar untouched. In 1180–1399 the
+   original single-row navbar is kept with only spacing and selector-width
+   tightening; all labels stay visible. In 721–1179 the header reflows onto
+   two rows (brand + tabs on row 1, selectors + Help + New Complaint on row 2) —
+   labels stay visible there too. No labels are hidden in either band. */
+@media (max-width: 1399px) and (min-width: 1180px) {
+  .gp-top { gap: 16px; padding: 10px 20px; }
+  .gp-brand__word { font-size: 15px; }
+  .gp-navtab { padding: 0 12px; font-size: 14px; }
+  .gp-tabs-nav { margin-left: var(--s3); }
+  .gp-casechip select, .gp-modelchip select {
+    max-width: 150px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .gp-casechip, .gp-modelchip { min-width: 0; flex: 0 1 auto; }
+  .gp-top__right { gap: 10px; }
+}
+
+@media (max-width: 1179px) and (min-width: 721px) {
+  .gp-top { flex-wrap: wrap; gap: 10px 12px; row-gap: 8px; padding: 8px 18px 10px; }
+  .gp-brand { flex: none; }
+  .gp-brand__word { font-size: 15px; }
+  .gp-tabs-nav { margin-left: var(--s3); min-width: 0; }
+  .gp-navtab { padding: 0 12px; font-size: 14px; white-space: nowrap; }
+  .gp-top__right { margin-left: 0; width: 100%; gap: 10px; padding-top: 8px; border-top: 1px dashed var(--line-dark); flex-wrap: wrap; }
+  .gp-casechip { flex: 1 1 0; min-width: 0; }
+  .gp-casechip select { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gp-modelchip { flex: 1 1 0; min-width: 0; }
+  .gp-modelchip select { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gp-topbtn { flex: none; }
+  .gp-newbtn { flex: none; }
+}
+
 /* ------------------------------- TABLET ----------------------------------- */
 @media (max-width: 1180px) {
   .gp-ws--case .gp-ws__grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-areas: "identity identity" "record register"; }
@@ -767,26 +799,44 @@ button:disabled { cursor: not-allowed; }
 /* -------------------------------- MOBILE ---------------------------------- */
 @media (max-width: 720px) {
   body { font-size: 16px; }
-  .gp-top { padding: 8px 14px; gap: 10px; }
+  /* Single-row mobile header: original arrangement (brand | active case |
+     model | Help | New Complaint) — selectors shrink and truncate instead of
+     pushing the row past the viewport. */
+  .gp-top { flex-wrap: nowrap; gap: 8px; padding: 8px 10px; align-items: center; }
   .gp-tabs-nav { display: none; }
-  .gp-brand__word { font-size: 14px; letter-spacing: .12em; }
-  .gp-newbtn span { display: none; } .gp-newbtn { padding: 0; width: 44px; }
-  .gp-casechip { padding: 2px 8px 3px; border-left-width: 6px; }
-  .gp-casechip select { font-size: 12px; max-width: 128px; }
+  .gp-brand { flex: none; min-width: 0; }
+  .gp-brand__word { font-size: 13px; letter-spacing: .1em; white-space: nowrap; }
+  .gp-casechip { display: flex; flex: 1 1 0; min-width: 0; padding: 2px 8px 3px; border-left-width: 6px; align-items: center; }
+  .gp-casechip__k { display: none; }
+  .gp-casechip select { width: 100%; min-width: 0; min-height: 30px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 16px; }
+  .gp-modelchip { flex: 1 1 0; min-width: 0; padding: 3px 8px 3px 12px; }
+  .gp-modelchip select { width: 100%; max-width: 100%; min-width: 0; min-height: 30px; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 16px; }
+  .gp-newbtn { flex: none; padding: 0; width: 44px; min-width: 44px; }
+  .gp-newbtn span { display: none; }
   .gp-main { padding: 20px 14px 190px; }
   .gp-tabbar {
-    display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); min-width: 0; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
     background: var(--bg); border-top: 2px solid var(--cream); padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
   }
-  .gp-tabbar button { display: grid; justify-items: center; gap: 2px; min-height: 52px; background: none; border: 0; color: var(--text-mute); font-size: 11px; font-weight: 800; letter-spacing: .02em; }
+  .gp-tabbar button {
+    display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 0; max-width: 100%; width: 100%;
+    min-height: 52px; padding: 3px 2px 2px; background: none; border: 0; color: var(--text-mute);
+    font-size: 11px; font-weight: 800; line-height: 1.15; letter-spacing: .01em;
+  }
   .gp-tabbar button[aria-current="page"] { color: var(--lime); box-shadow: inset 0 3px 0 var(--lime); }
   .gp-tabbar button:disabled { opacity: .35; }
-  .gp-tabbar__ask { color: var(--ink) !important; }
-  .gp-tabbar__ask > span { width: 44px; height: 44px; margin-top: -22px; display: grid; place-items: center; background: var(--lime); border: 2px solid var(--ink); border-radius: var(--r-1); box-shadow: 3px 3px 0 var(--cream); }
-  .gp-tabbar__ask { color: var(--text) !important; }
-  .gp-tabbar__ask > span { color: var(--ink); }
+  .gp-tabbar__label {
+    max-width: 100%; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 10.5px; line-height: 1.2;
+  }
+  .gp-tabbar button.gp-tabbar__ask { color: var(--text); }
+  .gp-tabbar__ask-circle {
+    width: 44px; height: 44px; margin-top: -22px; display: grid; place-items: center;
+    background: var(--lime); border: 2px solid var(--ink); border-radius: var(--r-1);
+    box-shadow: 3px 3px 0 var(--cream); color: var(--ink);
+  }
   .gp-desk__note { display: none; }
-  .gp-dock { display: none; bottom: calc(66px + env(safe-area-inset-bottom)); padding: 12px 12px; background: var(--bg); border-top: 2px solid var(--cream); }
+  .gp-dock { display: none; bottom: calc(74px + env(safe-area-inset-bottom)); padding: 12px 12px; background: var(--bg); border-top: 2px solid var(--cream); }
   .gp-dock[data-open] { display: block; animation: gp-mat .25s var(--ease); }
   .gp-composer__send-t { display: none; } .gp-composer__send { width: 48px; padding: 0; }
   .gp-composer__box { box-shadow: 3px 3px 0 var(--lime); padding-left: 12px; }
@@ -797,7 +847,7 @@ button:disabled { cursor: not-allowed; }
   .gp-desk__hero { padding-top: 6px; }
   .gp-desk__h { font-size: 46px; }
   .gp-desk__lede { font-size: 16px; }
-  .gp-desk__blob { right: -30%; width: 90vw; }
+  .gp-desk__blob { right: 0; top: -30px; width: 62vw; }
   .gp-register__title { font-size: 27px; } .gp-register__head { align-items: flex-start; flex-direction: column; }
   .gp-docket { grid-template-columns: 1fr; box-shadow: 4px 4px 0 var(--cream); }
   .gp-docket__stub { grid-template-columns: auto 1fr auto; align-items: center; border-right: 0; border-bottom: 2px dashed var(--ink); padding: 10px 12px; gap: 8px; }
@@ -849,6 +899,29 @@ button:disabled { cursor: not-allowed; }
   .gp-casehead__title { font-size: 34px; }
   .gp-next__title { font-size: 22px; }
   .gp-btn { min-height: 48px; } .gp-btn--sm { min-height: 44px; } .gp-btn--xs { min-height: 40px; }
+}
+
+/* mobile-only empty state + tabbar containment */
+@media (max-width: 720px) {
+  .gp-empty__sticker { right: 6px; bottom: 30px; }
+}
+@media (max-width: 359px) {
+  .gp-tabbar__label { font-size: 9.5px; letter-spacing: 0; }
+}
+
+/* Narrower phones — the single-row header goes compact but usable: logo stays
+   visible at a smaller size, selectors truncate harder, touch targets unchanged. */
+@media (max-width: 430px) {
+  .gp-top { gap: 6px; padding: 8px 8px; }
+  .gp-brand__word { font-size: 11px; letter-spacing: .08em; }
+  .gp-casechip select { font-size: 11.5px; }
+  .gp-modelchip select { font-size: 11px; }
+}
+@media (max-width: 359px) {
+  .gp-top { gap: 5px; padding: 7px 8px 7px; }
+  .gp-brand__word { font-size: 10px; letter-spacing: .06em; }
+  .gp-casechip select { font-size: 11px; }
+  .gp-modelchip select { font-size: 10.5px; }
 }
 
 /* --------------------------------- print ---------------------------------- */
@@ -984,7 +1057,7 @@ button:disabled { cursor: not-allowed; }
 .gp-topbtn:hover { color: var(--text); border-color: var(--cream); background: var(--surface-2); }
 
 @media (max-width: 720px) {
-  .gp-topbtn { padding: 0; width: 40px; justify-content: center; }
+  .gp-topbtn { padding: 0; width: 44px; min-width: 44px; min-height: 44px; justify-content: center; }
   .gp-topbtn__t { display: none; }
   .gp-wm__actions .gp-btn, .gp-dlg__btns .gp-btn { flex: 1 1 auto; justify-content: center; padding-left: 10px; padding-right: 10px; }
   .gp-wm__actions { flex-direction: column; }
