@@ -415,6 +415,105 @@ for (const [vw, expected] of [
   check(`viewport ${vw}px resolves mobile=${expected}`, isMobileViewport(vw) === expected);
 }
 
+/* ---------------------------------- recording mode (?recording=1) */
+
+// ViralDub-style captures must work without a dismissible onboarding popup.
+// Recording mode is presentation-only: no localStorage writes, no sample data
+// loading, no case/draft/evidence changes, and the overlay is never rendered.
+
+function setUrl(search: string) {
+  window.history.replaceState(null, "", search ? `/?${search}` : "/");
+}
+
+reset();
+setUrl("recording=1");
+render(
+  <GridProvider>
+    <Harness />
+  </GridProvider>,
+);
+check(
+  "recording mode suppresses the automatic welcome modal",
+  document.querySelector("[role=dialog][aria-modal=true]") === null && document.querySelector("[data-onboarding-modal]") === null,
+);
+check(
+  "recording mode leaves the Case Desk accessible and not aria-hidden",
+  !!document.querySelector('[data-tour-workspace="desk"]') &&
+    (document.querySelector(".gp-app")?.getAttribute("aria-hidden") ?? "") === "",
+);
+const onboardingBeforeRecording = window.localStorage.getItem(ONBOARDING_KEY);
+const gridBeforeRecording = window.localStorage.getItem(ONBOARDING_KEY_STORAGE_GRIDPROOF);
+fireEvent.click(findBtn("Help") as HTMLButtonElement);
+check(
+  "recording mode prevents the Help event from opening the welcome modal or tour",
+  document.querySelector("[role=dialog][aria-modal=true]") === null,
+);
+check(
+  "recording mode does not write onboarding state",
+  window.localStorage.getItem(ONBOARDING_KEY) === onboardingBeforeRecording,
+  `before=${onboardingBeforeRecording} after=${window.localStorage.getItem(ONBOARDING_KEY)}`,
+);
+check(
+  "recording mode does not load or alter case records",
+  readGridStorage()?.cases?.length === 3,
+  `cases=${readGridStorage()?.cases?.length}`,
+);
+const gridAfterRecording = window.localStorage.getItem(ONBOARDING_KEY_STORAGE_GRIDPROOF);
+check(
+  "recording mode leaves the grid record bytes unchanged (case set written once at hydrate)",
+  gridBeforeRecording === null || gridAfterRecording === gridBeforeRecording,
+  `before=${gridBeforeRecording == null ? "null" : `${gridBeforeRecording.length} bytes`} after=${gridAfterRecording == null ? "null" : `${gridAfterRecording.length} bytes`} (identical)`,
+);
+
+reset();
+writeOnboardingState({ welcomeSeen: true });
+const savedOnboarding = window.localStorage.getItem(ONBOARDING_KEY);
+setUrl("recording=1");
+render(
+  <GridProvider>
+    <Harness />
+  </GridProvider>,
+);
+fireEvent.click(findBtn("Help") as HTMLButtonElement);
+check(
+  "recording mode preserves an existing visitor's saved onboarding state",
+  window.localStorage.getItem(ONBOARDING_KEY) === savedOnboarding &&
+    document.querySelector("[role=dialog][aria-modal=true]") === null,
+  `saved=${savedOnboarding}`,
+);
+
+reset();
+setUrl("recording=0");
+render(
+  <GridProvider>
+    <Harness />
+  </GridProvider>,
+);
+check(
+  "recording=0 is not recording mode — first-time visitor still sees the welcome modal",
+  !!document.querySelector("[role=dialog][aria-modal=true]") &&
+    /Welcome to GridProof/.test(document.querySelector("[role=dialog][aria-modal=true]")?.textContent ?? ""),
+);
+check(
+  "recording=0 leaves onboarding storage untouched until dismissal (no pre-write to suppress the modal)",
+  window.localStorage.getItem(ONBOARDING_KEY) === null,
+);
+cleanup();
+
+reset();
+setUrl("");
+render(
+  <GridProvider>
+    <Harness />
+  </GridProvider>,
+);
+check(
+  "no recording param — first-time visitor still sees the welcome modal",
+  !!document.querySelector("[role=dialog][aria-modal=true]") &&
+    /Welcome to GridProof/.test(document.querySelector("[role=dialog][aria-modal=true]")?.textContent ?? ""),
+);
+setUrl("");
+
 /* -------------------------------------------------- results */
 
 cleanup();

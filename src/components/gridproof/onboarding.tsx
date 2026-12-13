@@ -24,6 +24,7 @@ import {
 } from "@/lib/onboarding";
 import type { IntakeDraft, WorkspaceKind } from "@/lib/types";
 import { tourSampleCase } from "@/lib/tour-sample";
+import { isRecordingMode } from "@/lib/recording";
 
 export const ONBOARDING_HELP_EVENT = "gridproof:open-guide";
 
@@ -31,6 +32,8 @@ export type OnboardingPhase = "idle" | "welcome" | "tour";
 
 export interface OnboardingApi {
   phase: OnboardingPhase;
+  /** True when the URL carries ?recording=1 — onboarding must not render. */
+  recording: boolean;
   stepIndex: number;
   startTour: () => void;
   dismissWelcome: () => void;
@@ -45,6 +48,10 @@ export interface OnboardingApi {
  * --------------------------------------------------------------------------- */
 
 export function useOnboarding(ready: boolean): OnboardingApi {
+  // Opt-in recording mode: presentation-only gate. It must never write onboarding
+  // state, never touch gridproof.onboarding.v1 / gridproof.v1, never load or
+  // clear sample data, and never change the normal visitor experience.
+  const recording = isRecordingMode();
   const { api, active, cases, draft } = useGrid();
   const [phase, setPhase] = useState<OnboardingPhase>("idle");
   const [stepIndex, setStepIndex] = useState(0);
@@ -58,23 +65,24 @@ export function useOnboarding(ready: boolean): OnboardingApi {
   // Hydration-safe auto-open: only after the app is ready, and only once per
   // browser — dismissing or completing the guide is remembered locally.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || recording) return;
     const s = readOnboardingState();
     if (!s.welcomeSeen) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPhase("welcome");
     }
-  }, [ready]);
+  }, [ready, recording]);
 
   // Reopen-the-guide event, dispatched by the always-accessible Help control.
   useEffect(() => {
+    if (recording) return; // recording mode: Help must not reopen the guide
     const onHelp = () => {
       setStepIndex(0);
       setPhase("welcome");
     };
     window.addEventListener(ONBOARDING_HELP_EVENT, onHelp);
     return () => window.removeEventListener(ONBOARDING_HELP_EVENT, onHelp);
-  }, []);
+  }, [recording]);
 
   // The tour navigates the REAL store: each step opens the matching workspace.
   // An active case drives steps 3-5; otherwise an in-memory case stands in.
@@ -135,17 +143,19 @@ export function useOnboarding(ready: boolean): OnboardingApi {
   }, [phase, stepIndex]);
 
   const startTour = useCallback(() => {
+    if (recording) return; // recording mode: no onboarding writes
     writeOnboardingState({ welcomeSeen: true });
     savedDraft.current = draft; // session-only snapshot, restored on exit
     tourOverlayPrepared.current = false;
     setStepIndex(0);
     setPhase("tour");
-  }, [draft]);
+  }, [draft, recording]);
 
   const dismissWelcome = useCallback(() => {
+    if (recording) return; // recording mode: no onboarding writes
     writeOnboardingState({ welcomeSeen: true });
     setPhase("idle");
-  }, []);
+  }, [recording]);
 
   const next = useCallback(() => setStepIndex((i) => Math.min(i + 1, TOUR_STEPS.length - 1)), []);
   const back = useCallback(() => setStepIndex((i) => Math.max(i - 1, 0)), []);
@@ -153,11 +163,12 @@ export function useOnboarding(ready: boolean): OnboardingApi {
   const skipTour = useCallback(() => setPhase("idle"), []);
 
   const finishTour = useCallback(() => {
+    if (recording) return; // recording mode: no onboarding writes
     writeOnboardingState({ tourCompleted: true });
     setPhase("idle");
-  }, []);
+  }, [recording]);
 
-  return { phase, stepIndex, startTour, dismissWelcome, next, back, skipTour, finishTour };
+  return { phase, recording, stepIndex, startTour, dismissWelcome, next, back, skipTour, finishTour };
 }
 
 /* ---------------------------------------------------------------------------
@@ -389,7 +400,7 @@ export function TourOverlay({ stepIndex, onBack, onNext, onSkip, onFinish }: Tou
  * --------------------------------------------------------------------------- */
 
 export function OnboardingOverlay({ ob }: { ob: OnboardingApi }) {
-  if (ob.phase === "idle") return null;
+  if (ob.recording || ob.phase === "idle") return null;
   if (ob.phase === "welcome") return <WelcomeModal onStart={ob.startTour} onDismiss={ob.dismissWelcome} />;
   return (
     <TourOverlay
